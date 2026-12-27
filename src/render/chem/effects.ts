@@ -13,6 +13,7 @@ import type { Frame } from './glass'
 import { fx, fy } from './glass'
 import { realisticOn } from './realistic'
 import { adaptiveQuality } from '../../platform/adaptiveQuality'
+import { drawFlame, drawPuff, parseCss } from './fire'
 
 interface Bubble { x: number; h: number; r: number; v: number; phase: number }
 interface Ripple { x: number; h: number; age: number; r: number }
@@ -100,20 +101,35 @@ export class Effects {
     ctx.strokeStyle = P.bubble
     ctx.lineWidth = 1
     const span = Math.max(0.2, surface - floor)
+    const rich = realisticOn() && adaptiveQuality.detail >= 0.6
     for (const b of pool.bubbles) {
       const lim = Math.max(0, region.radius(b.h) - b.r)
       const x = Math.max(-lim, Math.min(lim, b.x))
-      // a bubble expands slightly as it rises, and catches a small highlight on its upper-left rim
+      // a bubble expands slightly as it rises, wobbles, and catches a small highlight on its upper-left rim
       const rr = Math.max(1, b.r * f.ppc * (1 + 0.22 * (b.h - floor) / span))
       const px = fx(f, x), py = fy(f, b.h)
+      const wob = 1 + 0.1 * Math.sin(this.time * 7.3 + b.phase)
       ctx.beginPath()
-      ctx.arc(px, py, rr, 0, Math.PI * 2)
-      ctx.stroke()
-      if (adaptiveQuality.detail >= 0.7 && rr > 2.5) {
-        ctx.save(); ctx.strokeStyle = P.glassLight; ctx.lineWidth = 0.8
-        ctx.beginPath(); ctx.arc(px, py, rr * 0.72, Math.PI * 1.05, Math.PI * 1.55); ctx.stroke()
+      ctx.ellipse(px, py, rr / wob, rr * wob, 0, 0, Math.PI * 2)
+      if (rich && rr > 1.6) {
+        // gas inside is clear: a faint lit body, a darker refracted lower rim and a bright upper-left gleam
+        ctx.fillStyle = P.glassLight
+        ctx.globalAlpha = 0.17
+        ctx.fill()
+        ctx.globalAlpha = 1
+        ctx.stroke()
+        ctx.save()
+        ctx.strokeStyle = P.bubble
+        ctx.globalAlpha = 0.55
+        ctx.lineWidth = Math.max(1, rr * 0.16)
+        ctx.beginPath(); ctx.arc(px, py, rr * 0.86, Math.PI * 0.12, Math.PI * 0.62); ctx.stroke()
         ctx.restore()
-      }
+        if (rr > 2.4) {
+          ctx.save(); ctx.fillStyle = P.glassLight; ctx.globalAlpha = 0.92
+          ctx.beginPath(); ctx.ellipse(px - rr * 0.32, py - rr * 0.34, Math.max(0.8, rr * 0.2), Math.max(0.6, rr * 0.13), -0.6, 0, Math.PI * 2); ctx.fill()
+          ctx.restore()
+        }
+      } else ctx.stroke()
     }
     for (const w of pool.ripples) {
       const u = w.age / 0.35
@@ -125,30 +141,27 @@ export class Effects {
     ctx.restore()
   }
 
-  /** A flame with its base centred at (x, y): `size` px wide. Layered flat tones and a soft halo, no gradient. */
+  /**
+   * A flame with its base centred at (x, y): `size` px wide. The volumetric renderer (fire.ts) paints a
+   * multi-shell plume with a blue base, a white-hot cone, turbulent puffs, embers and light; with realistic
+   * lighting off the older flat teardrop keeps the schematic bench.
+   */
   flame(ctx: CanvasRenderingContext2D, P: ChemPalette, x: number, y: number, size: number, kind: 'soft' | 'blast', calm: boolean, colour?: string) {
+    if (realisticOn()) {
+      drawFlame(ctx, P, x, y, size, kind, calm, colour, this.time, adaptiveQuality.tier)
+      return
+    }
     const t = calm ? 0 : this.time
     const h = size * (kind === 'blast' ? 3.1 : 2.3) * (1 + 0.07 * Math.sin(t * 13.1) + 0.05 * Math.sin(t * 7.3 + 1))
     const sway = size * 0.12 * Math.sin(t * 5.7)
     const outer = colour ?? (kind === 'blast' ? P.flameBlue : P.flameOuter)
     const inner = kind === 'blast' ? P.glassLight : P.flameInner
-    // radiant halo: a soft radial light wash that illuminates the surrounding glass
     ctx.save()
-    if (realisticOn() && typeof ctx.createRadialGradient === 'function') {
-      const g = ctx.createRadialGradient(x + sway * 0.3, y - h * 0.38, size * 0.15, x + sway * 0.3, y - h * 0.38, Math.max(size * 2.2, h * 0.95))
-      g.addColorStop(0, P.glow)
-      g.addColorStop(0.32, P.flameOuter)
-      g.addColorStop(1, 'rgba(255,180,60,0)')
-      ctx.globalAlpha = 0.26
-      ctx.fillStyle = g
-      ctx.beginPath(); ctx.ellipse(x + sway * 0.3, y - h * 0.38, Math.max(size * 2.2, h * 0.95), Math.max(size * 2.2, h * 0.95), 0, 0, Math.PI * 2); ctx.fill()
-    } else {
-      ctx.fillStyle = P.glow
-      ctx.globalAlpha = 0.12
-      ctx.beginPath(); ctx.ellipse(x + sway * 0.4, y - h * 0.45, size * 1.2, h * 0.62, 0, 0, Math.PI * 2); ctx.fill()
-      ctx.globalAlpha = 0.07
-      ctx.beginPath(); ctx.ellipse(x + sway * 0.4, y - h * 0.45, size * 1.85, h * 0.82, 0, 0, Math.PI * 2); ctx.fill()
-    }
+    ctx.fillStyle = P.glow
+    ctx.globalAlpha = 0.12
+    ctx.beginPath(); ctx.ellipse(x + sway * 0.4, y - h * 0.45, size * 1.2, h * 0.62, 0, 0, Math.PI * 2); ctx.fill()
+    ctx.globalAlpha = 0.07
+    ctx.beginPath(); ctx.ellipse(x + sway * 0.4, y - h * 0.45, size * 1.85, h * 0.82, 0, 0, Math.PI * 2); ctx.fill()
     ctx.restore()
     const tongue = (w: number, hh: number, fill: string, alpha = 1) => {
       ctx.save()
@@ -162,56 +175,45 @@ export class Effects {
       ctx.fill()
       ctx.restore()
     }
-    // a flame test: the flame takes the colour the core computed from the lines of the elements
     tongue(size, h, outer)
     tongue(size * 0.66, h * 0.72, outer, 0.6)
     tongue(size * 0.42, h * 0.46, inner)
-    if (realisticOn() && kind !== 'blast' && adaptiveQuality.detail >= 0.6) tongue(size * 0.2, h * 0.26, 'rgba(255,255,245,0.92)')
-    if (!calm && adaptiveQuality.detail >= 0.7) {
-      // two small embers drifting off a lively flame
-      ctx.save()
-      ctx.fillStyle = P.spark
-      for (let k = 0; k < 2; k++) {
-        const u = (t * (0.9 + k * 0.28) + k * 0.53) % 1
-        const px = x + sway + Math.sin(t * 4 + k * 2.3) * size * 0.35
-        const py = y - h * (0.9 + u * 0.9)
-        ctx.globalAlpha = 0.55 * (1 - u)
-        ctx.beginPath(); ctx.arc(px, py, Math.max(0.8, size * 0.06 * (1 - u * 0.5)), 0, Math.PI * 2); ctx.fill()
-      }
-      ctx.restore()
-    }
   }
 
-  /** Steam rising from a mouth `width` px wide at (x, y). */
+  /** Steam rising from a mouth `width` px wide at (x, y): billowing volume, thinning as it cools. */
   steam(ctx: CanvasRenderingContext2D, P: ChemPalette, x: number, y: number, width: number, calm: boolean) {
     const t = calm ? 0 : this.time
+    const c = parseCss(P.steam) ?? [140, 150, 170]
+    const rgb: [number, number, number] = [c[0], c[1], c[2]]
+    const rise = Math.max(34, width * 1.5)
+    const q = adaptiveQuality.tier
+    const n = q >= 2 ? 10 : q >= 1 ? 7 : 4
     ctx.save()
-    const rise = Math.max(28, width * 1.1)
-    // vapour plumes that expand and thin out as they climb
-    if (adaptiveQuality.detail >= 0.5) {
-      ctx.fillStyle = P.steam
-      for (let k = -1; k <= 1; k++) {
-        const u = (t * 0.5 + (k + 1) * 0.37) % 1
-        const px = x + k * width * 0.28 + Math.sin(t * 2 + k) * width * 0.1 * u
-        const py = y - 6 - u * rise
-        ctx.globalAlpha = 0.35 * (1 - u) * Math.min(1, u * 6)
-        ctx.beginPath(); ctx.arc(px, py, Math.max(2, width * (0.07 + 0.2 * u)), 0, Math.PI * 2); ctx.fill()
-      }
+    for (let i = 0; i < n; i++) {
+      const u = ((t * (0.34 + (i % 3) * 0.05) + i * 0.6180339887) % 1 + 1) % 1
+      const drift = Math.sin(t * 1.7 + i * 2.3) * width * 0.16 * (0.25 + u)
+      const px = x + (i % 2 ? 1 : -1) * width * (0.1 + 0.24 * u) * hashSeed(i * 3.7) + drift
+      const py = y - 3 - u * rise * (0.85 + 0.25 * hashSeed(i * 5.1))
+      const r = Math.max(2.5, width * (0.11 + 0.32 * u) * (0.8 + 0.4 * hashSeed(i * 7.9)))
+      const alpha = 0.2 * Math.pow(1 - u, 1.25) * Math.min(1, u * 8)
+      drawPuff(ctx, rgb, px, py, r, alpha, 0.9)
     }
-    ctx.strokeStyle = P.steam
-    ctx.lineCap = 'round'
-    ctx.lineWidth = Math.max(2, width * 0.09)
-    for (let k = -1; k <= 1; k++) {
-      const x0 = x + k * width * 0.28
-      const shift = ((t * 0.55 + (k + 1) * 0.37) % 1) * rise * 0.35
-      ctx.beginPath()
-      for (let i = 0; i <= 10; i++) {
-        const s = i / 10
-        const px = x0 + Math.sin(s * 5 + t * 2.2 + k) * width * 0.1 * (0.4 + s), py = y - 4 - s * rise - shift
-        if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py)
+    // a couple of thin wisps for structure at the source
+    if (q >= 1 && realisticOn()) {
+      ctx.strokeStyle = P.steam
+      ctx.lineCap = 'round'
+      ctx.lineWidth = Math.max(1.2, width * 0.045)
+      ctx.globalAlpha = 0.34
+      for (let k = -1; k <= 1; k += 2) {
+        ctx.beginPath()
+        for (let i = 0; i <= 8; i++) {
+          const s = i / 8
+          const px = x + k * width * 0.18 + Math.sin(s * 4.2 + t * 2.1 + k) * width * 0.1 * (0.3 + s)
+          const py = y - 4 - s * rise * 0.55
+          if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py)
+        }
+        ctx.stroke()
       }
-      ctx.globalAlpha = 0.9 - 0.25 * Math.abs(k)
-      ctx.stroke()
     }
     ctx.restore()
   }
@@ -283,4 +285,10 @@ export class Effects {
     }
     ctx.restore()
   }
+}
+
+/** Small deterministic hash for the steam puffs. */
+function hashSeed(n: number): number {
+  const v = Math.sin(n * 91.7 + 13.1) * 43758.5453
+  return v - Math.floor(v)
 }

@@ -11,6 +11,7 @@ import type { VesselShape, VesselData } from '../../chem/apparatus'
 import { graduations, levelOf, radiusAt } from '../../chem/apparatus'
 import type { ChemPalette } from './palette'
 import { realisticOn, canGradient, glassFill } from './realistic'
+import { parseCss, mixRgb, cssRgb } from './fire'
 
 export interface Frame { cx: number; base: number; ppc: number; flip?: boolean }
 
@@ -313,14 +314,37 @@ export function drawGraduations(ctx: CanvasRenderingContext2D, P: ChemPalette, k
 /** A rubber stopper in the mouth of a vessel (through holes are drawn by whatever passes through). */
 export function drawStopper(ctx: CanvasRenderingContext2D, P: ChemPalette, shape: VesselShape, f: Frame, line = 1, uTube = false) {
   ctx.save()
-  ctx.fillStyle = P.rubber
-  ctx.strokeStyle = P.ink2
-  ctx.lineWidth = STROKE * line * 0.8
+  const mat = realisticOn() && canGradient(ctx) && typeof ctx.createLinearGradient === 'function'
+  const rubber = parseCss(P.rubber) ?? [138, 90, 68, 1]
+  const rb: [number, number, number] = [rubber[0], rubber[1], rubber[2]]
   const plug = (cx: number, r: number) => {
     const y0 = fy(f, shape.top - Math.min(0.9, shape.top * 0.12)), y1 = fy(f, shape.top + Math.min(0.5, r * 0.7))
+    const xl = cx - r * 1.05 * f.ppc, xr = cx + r * 1.05 * f.ppc
     ctx.beginPath()
     ctx.moveTo(cx - r * 0.96 * f.ppc, y0); ctx.lineTo(cx - r * 1.12 * f.ppc, y1); ctx.lineTo(cx + r * 1.12 * f.ppc, y1); ctx.lineTo(cx + r * 0.96 * f.ppc, y0)
-    ctx.closePath(); ctx.fill(); ctx.stroke()
+    ctx.closePath()
+    if (mat) {
+      // moulded rubber: lit left shoulder, deep right side, a matte sheen along the top edge
+      const g = ctx.createLinearGradient(xl, 0, xr, 0)
+      g.addColorStop(0, cssRgb(mixRgb(rb, [0, 0, 0], 0.42)))
+      g.addColorStop(0.24, cssRgb(mixRgb(rb, [255, 255, 255], 0.34)))
+      g.addColorStop(0.5, cssRgb(rb))
+      g.addColorStop(0.84, cssRgb(mixRgb(rb, [0, 0, 0], 0.3)))
+      g.addColorStop(1, cssRgb(mixRgb(rb, [0, 0, 0], 0.48)))
+      ctx.fillStyle = g
+      ctx.fill()
+      ctx.strokeStyle = 'rgba(0,0,0,0.4)'
+      ctx.lineWidth = Math.max(0.8, STROKE * line * 0.7)
+      ctx.stroke()
+      // top-face highlight ellipse
+      ctx.fillStyle = 'rgba(255,255,255,0.24)'
+      ctx.beginPath(); ctx.ellipse(cx - r * 0.34 * f.ppc, y0 + (y1 - y0) * 0.24, r * 0.36 * f.ppc, Math.max(1, Math.abs(y1 - y0) * 0.22), -0.12, 0, Math.PI * 2); ctx.fill()
+    } else {
+      ctx.fillStyle = P.rubber
+      ctx.strokeStyle = P.ink2
+      ctx.lineWidth = STROKE * line * 0.8
+      ctx.fill(); ctx.stroke()
+    }
   }
   const r = shape.r[shape.r.length - 2] ?? shape.r[shape.r.length - 1]
   if (uTube) { const g = uGap(shape) / 2; plug(fx(f, -g), shape.r[0]); plug(fx(f, g), shape.r[0]) } else plug(f.cx, r)

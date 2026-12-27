@@ -89,6 +89,7 @@ interface Drag {
 const dragging = ref<Drag | null>(null)
 /** The amount of the pour being held, beside its stream. */
 const pourLabel = ref<{ text: string; left: string; top: string } | null>(null)
+const dragHint = ref<{ text: string; left: string; top: string } | null>(null)
 const stats = { frames: 0, totalMs: 0, maxMs: 0 }
 let zones: Zone[] = []
 let placedNow: Placed[] = []
@@ -251,6 +252,16 @@ const { canvas, wrap, redraw, at } = useLabCanvas(() => pageActive.value, (ctx, 
       }
     } else pourLabel.value = null
   }
+  // A short label over the landing ghost or the pour target while a vessel is carried
+  if (d?.what === 'vessel' && d.moved) {
+    const v = view.value
+    if (d.pourTo) {
+      const to = list.find(p => p.id === d.pourTo)
+      dragHint.value = to ? { text: tl('倒入 {0}', [bench.vesselName(to.id)]), left: `${v.ox + to.x * v.ppc}px`, top: `${v.oy - (to.mouth + 5.4) * v.ppc}px` } : null
+    } else if (d.spot && !d.over) {
+      dragHint.value = { text: tl('松手放置'), left: `${v.ox + d.spot.x * v.ppc}px`, top: `${Math.max(44, v.oy - (d.y0 + d.dy + 6) * v.ppc)}px` }
+    } else dragHint.value = null
+  } else dragHint.value = null
   continuum.update(s, bench.activity, still ? 0 : dt, still, pour?.to)
   // Continuous audible feedback while a liquid pours or boils (not on calm snapshots)
   const boiling = !still && [...bench.activity.values()].some(a => a.boil > 0)
@@ -262,8 +273,11 @@ const { canvas, wrap, redraw, at } = useLabCanvas(() => pageActive.value, (ctx, 
     state: s, placed: list, selected: bench.selected.value, target: d?.over ?? hover.value, activity: bench.activity, name: bench.vesselName, solid: solidInfo, layers: () => null, gasAt, flameOf: id => benchUi.flames[id]?.colour ?? null,
     continuum,
     litmus: st => (st === 'red' ? tl('变红') : st === 'blue' ? tl('变蓝') : tl('不变色')), dt: still ? 0 : dt, calm: still, line: settings.projector ? 1.4 : 1, width: w, height: h, pour,
-    effectsOf: v => bench.effectsOf(v).map(e => ({ key: e.key, strength: e.strength, age: nowS - e.since, life: e.until - e.since, colour: e.colour, flame: e.flame, reactant: e.reactant, product: e.product })), phen,
-    fixtures: rig, selectedFixture: bench.selectedFixture.value, spot: d?.what === 'vessel' && !d.pourTo && !d.over ? d.spot : null, bottleLook,
+    effectsOf: v => bench.effectsOf(v).map(e => ({ key: e.key, strength: e.strength, age: nowS - e.since, life: e.until - e.since, colour: e.colour, flame: e.flame, reactant: e.reactant, product: e.product, reaction: e.reaction })), phen,
+    fixtures: rig, selectedFixture: bench.selectedFixture.value, spot: d?.what === 'vessel' && !d.pourTo && !d.over ? d.spot : null,
+    ghost: d?.what === 'vessel' && d.moved && d.spot && !d.over && !d.pourTo ? (() => { const src = list.find(p => p.id === d.id); return src ? { shape: src.shape, kind: src.kind, x: d.spot.x, y: d.spot.y } : null })() : null,
+    pourTarget: d?.pourTo ?? null,
+    bottleLook,
     dropper: d?.bottle?.unit === 'drop' ? { bottle: d.id, at: d.pourTo ? null : dropperAt(d) } : null,
     hand: handView(list), stirring, tubed: bench.tubed(), tilt, dragMotion
   }, fxs)
@@ -331,7 +345,8 @@ function tubeEndUnder(x: number, y: number): { id: string; which: 'a' | 'b'; x: 
 
 /** The boss of a stand's clamp or ring under a bench point. */
 function handleAt(x: number, y: number): { id: string; what: 'clamp' | 'ring'; h: number } | null {
-  for (const f of fixtures.value) for (const hd of handlesOf(f)) if (Math.abs(x - hd.x) <= 1.1 && Math.abs(y - hd.y) <= 0.9) return { id: f.id, what: hd.what, h: hd.what === 'clamp' ? f.clamp! : f.ring! }
+  const sx = coarsePointer() ? 1.7 : 1.1, sy = coarsePointer() ? 1.35 : 0.9
+  for (const f of fixtures.value) for (const hd of handlesOf(f)) if (Math.abs(x - hd.x) <= sx && Math.abs(y - hd.y) <= sy) return { id: f.id, what: hd.what, h: hd.what === 'clamp' ? f.clamp! : f.ring! }
   return null
 }
 
@@ -372,7 +387,9 @@ let down: { id: number; x: number; y: number; vessel: string | null; fixture: st
 let pinch: { d: number; ppc: number } | null = null
 
 function zoneAt(x: number, y: number): Zone | null {
-  for (let i = zones.length - 1; i >= 0; i--) { const z = zones[i]; if (x >= z.x0 && x <= z.x1 && y >= z.y0 && y <= z.y1) return z }
+  // a finger is bigger than a cursor: grow every tap zone of the drawing a little on touch screens
+  const s = coarsePointer() ? 0.42 : 0
+  for (let i = zones.length - 1; i >= 0; i--) { const z = zones[i]; if (x >= z.x0 - s && x <= z.x1 + s && y >= z.y0 - s && y <= z.y1 + s) return z }
   return null
 }
 
@@ -398,7 +415,7 @@ function onDown(e: PointerEvent) {
   if (tubeEnd) { down = { id: e.pointerId, x: px, y: py, vessel: null, fixture: tubeEnd.id, handle: null, zone: null, pan: false, camX: cam.x, camY: cam.y, tubeEnd }; return }
   const handle = handleAt(p.x, p.y)
   const zone = handle ? null : zoneAt(p.x, p.y)
-  const hit = handle || zone ? null : vesselAt(placedNow, p.x, p.y)
+  const hit = handle || zone ? null : vesselAt(placedNow, p.x, p.y, coarsePointer() ? 0.85 : 0.6)
   const fx = handle || zone || hit ? null : fixtureAt(p.x, p.y)
   down = { id: e.pointerId, x: px, y: py, vessel: hit?.id ?? null, fixture: fx?.id ?? null, handle, zone, pan: !hit && !zone && !fx && !handle, camX: cam.x, camY: cam.y }
 }
@@ -581,6 +598,7 @@ function onUp(e: PointerEvent) {
   const p = toBench(px, py)
   if (d) {
     pourLabel.value = null
+    dragHint.value = null
     if (d.what === 'tubeEnd') bench.moveTubeEnd(d.id, d.end!, d.x0 + d.dx, d.y0 + d.dy)
     else if (d.what === 'fixture' && d.bottle && d.pourTo) {
       const b = d.bottle
@@ -643,7 +661,7 @@ function tapOnFixture(id: string) {
   if (isBurner(f.kind) || f.kind === 'hotPlate' || (f.kind === 'reagentBottle' && f.style !== 'dropper' && again)) bench.tapFixture(id)
 }
 
-function onCancel(e: PointerEvent) { pointers.delete(e.pointerId); pinch = null; down = null; dragging.value = null; handDrops = null; pourLabel.value = null; redraw() }
+function onCancel(e: PointerEvent) { pointers.delete(e.pointerId); pinch = null; down = null; dragging.value = null; handDrops = null; pourLabel.value = null; dragHint.value = null; redraw() }
 function onLeave() { if (hand.tool) { hand.over = false; redraw() } }
 
 function tapZone(z: Zone) {
@@ -859,6 +877,7 @@ function openMark(id: string) { bench.select(id); emit('inspect') }
     <div class="sr-only" role="status" aria-live="polite">{{ spoken }}</div>
     <span v-for="n in notes" :key="n.key" class="note" :class="{ approx: n.approx, rule: n.rule }" :style="{ left: n.left, top: n.top }" :data-ui="n.rule ? 'chem-rule' : undefined"><i v-if="n.swatch" class="sw" :style="{ background: n.swatch }" />{{ n.text }}</span>
     <span v-if="pourLabel" class="pourl num" :style="{ left: pourLabel.left, top: pourLabel.top }" data-ui="chem-pour-amount">{{ pourLabel.text }}</span>
+    <span v-if="dragHint" class="draghint" :style="{ left: dragHint.left, top: dragHint.top }" data-ui="chem-drag-hint">{{ dragHint.text }}</span>
     <button v-for="m in marks" :key="m.id" type="button" class="mark" :class="m.kind" :style="{ left: m.left, top: m.top }" :data-ui="`chem-mark-${m.kind}`" @pointerdown.stop @click="openMark(m.id)">{{ markLabel(m.kind) }}</button>
     <button v-if="handle" type="button" class="btn icon handle" :style="{ left: handle.left, top: handle.top }" :title="tl('操作')" :aria-label="tl('操作')" aria-haspopup="menu" data-ui="chem-actions" @pointerdown.stop @click="benchUi.menu = benchUi.menu ? null : handle.id"><Icon name="more" /></button>
     <slot :anchor="handle" />
@@ -877,6 +896,7 @@ canvas { position: absolute; left: 0; top: 0; display: block; }
 .note.rule { color: var(--warning); font-weight: var(--weight-strong); }
 /* the amount of a pour being held: beside the stream, in the interface's figures */
 .pourl { position: absolute; transform: translate(-50%, -100%); padding: 2px 8px; border-radius: var(--radius-pill); background: var(--pane); box-shadow: var(--elev-2); font-size: var(--type-body); font-weight: var(--weight-strong); color: var(--text); white-space: nowrap; pointer-events: none; }
+.draghint { position: absolute; transform: translate(-50%, -100%); padding: 2px 9px; border-radius: var(--radius-pill); background: var(--accent); color: var(--on-accent); box-shadow: var(--elev-2); font-size: var(--type-small); font-weight: var(--weight-strong); white-space: nowrap; pointer-events: none; }
 .sw { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: var(--radius-round); box-shadow: 0 0 0 1px var(--border); vertical-align: -1px; }
 .mark { position: absolute; transform: translateX(-50%); height: 20px; padding: 0 7px; border: 0; border-radius: var(--radius-pill); font: inherit; font-size: var(--type-tiny); font-weight: var(--weight-strong); cursor: pointer; white-space: nowrap; }
 /* the soft grounds lie on the pane colour, the pair the contrast register knows */

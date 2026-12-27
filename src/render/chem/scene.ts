@@ -28,11 +28,12 @@ import { Phenomena, crackPath } from './phenomena'
 import type { Fixture, TubeEnd } from '../../chem/rig'
 import { fixtureBox, isBurner } from '../../chem/rig'
 import type { BottleLook, Held, RigView } from './rigdraw'
-import { drawBottle, drawFixtureBack, drawFixtureFront, flameAt } from './rigdraw'
+import { drawBottle, drawFixtureBack, drawFixtureFront, flameAt, handlesOf } from './rigdraw'
 import { bottleShapeKind } from '../../chem/rig'
 import { realisticOn, quality as realismQuality, paintBenchBackdrop, paintVesselShadow, paintGlassInterior } from './realistic'
 import type { Continuum } from '../../chem/continuum'
 import { drawContinuumInside, parseRgbColour } from '../../chem/continuum'
+import { drawGasVolume, mixtureDensity, relativeDensity } from './gas'
 
 /** Where the bench's origin is on the canvas, and the scale (px per cm). */
 export interface View { ox: number; oy: number; ppc: number }
@@ -186,6 +187,10 @@ export interface SceneInput {
   selectedFixture?: string | null
   liftFixture?: { id: string; dx: number; dy: number } | null
   spot?: { x: number; y: number; what: string } | null
+  /** A carried vessel's landing preview: its outline drawn where it would come to rest (26.67). */
+  ghost?: { shape: VesselShape; kind: ApparatusKind; x: number; y: number } | null
+  /** The vessel whose mouth is receiving a pour right now (pulsing ring and falling drop cue). */
+  pourTarget?: string | null
   /** What a reagent bottle holds and says on its label (D297 item 6). */
   bottleLook?: (reagent: string) => BottleLook
   /** The dropper of a dropper bottle in the hand: the bottle it is from, and where it is (null: over a mouth, drawn there). */
@@ -238,6 +243,75 @@ export function mouthOf(p: Placed): { x: number; y: number; r: number } {
 const sx = (view: View, x: number) => view.ox + x * view.ppc
 const sy = (view: View, y: number) => view.oy - y * view.ppc
 const frameOf = (view: View, p: Placed): Frame => ({ cx: sx(view, p.x), base: sy(view, p.base), ppc: view.ppc, flip: p.flip })
+
+/** Dashed silhouette of a vessel where it would come to rest, so a drag shows its landing place. */
+function drawGhost(ctx: CanvasRenderingContext2D, P: ChemPalette, view: View, g: NonNullable<SceneInput['ghost']>) {
+  const ppc = view.ppc
+  const cx = sx(view, g.x), base = sy(view, g.y)
+  const shape = g.shape
+  const wall = wallOf(shape, g.kind.vessel)
+  const h0 = shape.h[0], top = shape.top
+  ctx.save()
+  // landing pad: a soft footprint ellipse and a dashed upright silhouette
+  const footR = (shape.rMax + wall + 0.6) * ppc
+  ctx.fillStyle = P.accent
+  ctx.globalAlpha = 0.10
+  ctx.beginPath(); ctx.ellipse(cx, base, footR, Math.max(2.5, 0.28 * ppc), 0, 0, Math.PI * 2); ctx.fill()
+  ctx.globalAlpha = 0.85
+  ctx.strokeStyle = P.accent
+  ctx.lineWidth = Math.max(1.3, Math.min(2.4, 0.12 * ppc))
+  ctx.setLineDash([Math.max(3, 0.3 * ppc), Math.max(3, 0.24 * ppc)])
+  ctx.beginPath()
+  const N = 12
+  for (let i = 0; i <= N; i++) {
+    const h = h0 + (top - h0) * (i / N)
+    const r = (radiusAt(shape, h) + wall) * ppc
+    if (i) ctx.lineTo(cx - r, base - h * ppc); else ctx.moveTo(cx - r, base - h * ppc)
+  }
+  for (let i = N; i >= 0; i--) {
+    const h = h0 + (top - h0) * (i / N)
+    const r = (radiusAt(shape, h) + wall) * ppc
+    ctx.lineTo(cx + r, base - h * ppc)
+  }
+  ctx.closePath()
+  ctx.stroke()
+  ctx.setLineDash([])
+  ctx.globalAlpha = 0.9
+  ctx.beginPath(); ctx.ellipse(cx, base, footR, Math.max(2, 0.22 * ppc), 0, 0, Math.PI * 2); ctx.stroke()
+  ctx.restore()
+}
+
+/** A pulsing ring around the mouth of the vessel receiving a pour, with a falling-drop cue. */
+function drawPourTarget(ctx: CanvasRenderingContext2D, P: ChemPalette, view: View, p: Placed, t: number, calm: boolean) {
+  const ppc = view.ppc
+  const cx = sx(view, p.x), cy = sy(view, p.mouth)
+  const r = Math.max(radiusAt(p.shape, p.shape.top), 1.0) + 0.7
+  const pulse = calm ? 0.5 : 0.5 + 0.5 * Math.sin(t * 6.2)
+  ctx.save()
+  // soft accent pool and two rings breathing around the mouth
+  ctx.fillStyle = P.accent
+  ctx.globalAlpha = 0.08 + 0.05 * pulse
+  ctx.beginPath(); ctx.ellipse(cx, cy, r * ppc * (1.15 + 0.12 * pulse), Math.max(3, 0.34 * ppc * (1.1 + 0.15 * pulse)), 0, 0, Math.PI * 2); ctx.fill()
+  ctx.globalAlpha = 0.85 - 0.3 * pulse
+  ctx.strokeStyle = P.accent
+  ctx.lineWidth = Math.max(1.5, 0.15 * ppc)
+  ctx.beginPath(); ctx.ellipse(cx, cy, r * ppc, Math.max(2.5, 0.3 * ppc), 0, 0, Math.PI * 2); ctx.stroke()
+  const r2 = r * ppc * (1.28 + 0.16 * pulse)
+  ctx.globalAlpha = 0.38 * (1 - pulse * 0.5)
+  ctx.lineWidth = Math.max(1, 0.1 * ppc)
+  ctx.beginPath(); ctx.ellipse(cx, cy, r2, Math.max(3, 0.36 * ppc * (1.1 + 0.2 * pulse)), 0, 0, Math.PI * 2); ctx.stroke()
+  // three drops falling into the mouth (a cue that this is the pour target)
+  if (!calm) {
+    ctx.fillStyle = P.accent
+    ctx.globalAlpha = 0.8
+    for (let k = 0; k < 3; k++) {
+      const u = ((t * 1.5 + k * 0.34) % 1 + 1) % 1
+      const dy = -(1 - u) * Math.max(0.7, 0.55) * ppc - 0.25 * ppc
+      ctx.beginPath(); ctx.arc(cx, cy + dy, Math.max(1, 0.085 * ppc), 0, Math.PI * 2); ctx.fill()
+    }
+  }
+  ctx.restore()
+}
 
 /** Draw one frame. Returns the zones that act when tapped (burners, stoppers, the switch of a circuit). */
 export function drawBench(ctx: CanvasRenderingContext2D, P: ChemPalette, view: View, s: SceneInput, fxs: Effects): Zone[] {
@@ -295,9 +369,14 @@ export function drawBench(ctx: CanvasRenderingContext2D, P: ChemPalette, view: V
     ctx.setLineDash([])
     ctx.restore()
   }
+  if (s.ghost) drawGhost(ctx, P, view, s.ghost)
   for (const p of s.placed) {
     if (pour && p.id === pour.from) continue
     drawVessel(ctx, P, view, s, fxs, p, zones, pour && p.id === pour.to ? p.v.volume_mL + pour.mL : p.v.volume_mL)
+  }
+  if (s.pourTarget) {
+    const target = byId.get(s.pourTarget)
+    if (target) drawPourTarget(ctx, P, view, target, s.phen?.time ?? 0, s.calm)
   }
   // Mirror reflection of the standing vessels in the polished dark bench top: the vessel is drawn
   // again, flipped under the bench line, softly blurred and faded — only the glass and its contents
@@ -330,6 +409,31 @@ export function drawBench(ctx: CanvasRenderingContext2D, P: ChemPalette, view: V
     }
   }
   for (const f of sorted) drawFixtureFront(ctx, P, rv, f, { selected: f.id === s.selectedFixture, held: heldBy(f), font: P.font })
+  // grab handles of a selected stand: the bosses that slide along the rod
+  if (s.selectedFixture) {
+    const f = fixtures.find(x => x.id === s.selectedFixture)
+    if (f && f.kind === 'stand') {
+      for (const hd of handlesOf(f)) {
+        const hx = sx(view, hd.x), hy = sy(view, hd.y), k = Math.max(4.5, 0.55 * view.ppc)
+        ctx.save()
+        ctx.globalAlpha = 0.24
+        ctx.strokeStyle = P.accent
+        ctx.lineWidth = Math.max(1.4, 0.12 * view.ppc)
+        ctx.beginPath(); ctx.arc(hx, hy, k * 1.75, 0, Math.PI * 2); ctx.stroke()
+        ctx.globalAlpha = 0.95
+        ctx.fillStyle = P.pane
+        ctx.beginPath(); ctx.arc(hx, hy, k, 0, Math.PI * 2); ctx.fill()
+        ctx.strokeStyle = P.accent; ctx.lineWidth = Math.max(1.3, 0.1 * view.ppc); ctx.stroke()
+        // up/down chevrons: the handle slides vertically
+        ctx.strokeStyle = P.accent; ctx.lineWidth = Math.max(1.1, 0.08 * view.ppc)
+        ctx.beginPath()
+        ctx.moveTo(hx - k * 0.34, hy - k * 0.3); ctx.lineTo(hx, hy - k * 0.58); ctx.lineTo(hx + k * 0.34, hy - k * 0.3)
+        ctx.moveTo(hx - k * 0.34, hy + k * 0.3); ctx.lineTo(hx, hy + k * 0.58); ctx.lineTo(hx + k * 0.34, hy + k * 0.3)
+        ctx.stroke()
+        ctx.restore()
+      }
+    }
+  }
   // delivery tubes: the things of the bench (26.65), and 26.64's drawing of a tube no thing stands for
   for (const f of fixtures) if (f.kind === 'tube') drawTubeFixture(ctx, P, view, s, f, byId, f.id === s.selectedFixture)
   for (const p of s.placed) if (p.v.outlet && !fixtures.some(f => f.kind === 'tube' && f.a?.vessel === p.id)) drawTube(ctx, P, view, p, byId.get(p.v.outlet), line)
@@ -376,15 +480,42 @@ function stockBody(ctx: CanvasRenderingContext2D, P: ChemPalette, view: View, f:
   const fr: Frame = { cx: sx(view, f.x), base: sy(view, f.y + t), ppc: view.ppc }
   const draw = () => {
     if (look.solid) {
-      // a solid: the lower part of the bottle filled with it, a few marks of its grain, its top edge
+      // a solid reagent: a granular heap in the lower part of the bottle, shaded like the solids on the bench
       const h = levelOf(shape, shape.capacity_mL * 0.42)
+      const rr = (shape.rMax + 1) * view.ppc
+      const top = fy(fr, h), bot = fy(fr, shape.h[0]) + 1
+      const base = parseRgbColour(look.solid) ?? [180, 184, 192]
+      const crest = Math.min(0.5 * view.ppc, (bot - top) * 0.6)
       ctx.save(); cavityPath(ctx, shape, fr); ctx.clip()
-      ctx.fillStyle = look.solid
-      ctx.fillRect(fr.cx - (shape.rMax + 1) * view.ppc, fy(fr, h), (shape.rMax + 1) * 2 * view.ppc, h * view.ppc + 2)
-      ctx.fillStyle = P.ink3; ctx.globalAlpha = 0.35
-      for (let i = 0; i < 26; i++) { const a = (i * 0.618) % 1, b = (i * 0.377) % 1; ctx.fillRect(fr.cx + (a * 2 - 1) * shape.rMax * 0.9 * view.ppc, fy(fr, h * b), 1.2, 1.2) }
-      ctx.globalAlpha = 1; ctx.strokeStyle = P.ink3; ctx.lineWidth = 0.75
-      ctx.beginPath(); ctx.moveTo(fr.cx - shape.rMax * view.ppc, fy(fr, h)); ctx.lineTo(fr.cx + shape.rMax * view.ppc, fy(fr, h)); ctx.stroke()
+      ctx.beginPath()
+      ctx.moveTo(fr.cx - rr, bot)
+      ctx.lineTo(fr.cx - rr, top + crest * 0.4)
+      ctx.quadraticCurveTo(fr.cx - rr * 0.35, top - crest * 0.5, fr.cx, top - crest * 0.35)
+      ctx.quadraticCurveTo(fr.cx + rr * 0.4, top - crest * 0.2, fr.cx + rr, top + crest * 0.5)
+      ctx.lineTo(fr.cx + rr, bot)
+      ctx.closePath()
+      if (typeof ctx.createLinearGradient === 'function') {
+        const g = ctx.createLinearGradient(0, top - crest, 0, bot)
+        g.addColorStop(0, `rgb(${Math.min(255, base[0] + 46)},${Math.min(255, base[1] + 46)},${Math.min(255, base[2] + 46)})`)
+        g.addColorStop(0.45, `rgb(${base[0]},${base[1]},${base[2]})`)
+        g.addColorStop(1, `rgb(${Math.round(base[0] * 0.66)},${Math.round(base[1] * 0.66)},${Math.round(base[2] * 0.66)})`)
+        ctx.fillStyle = g
+      } else ctx.fillStyle = look.solid
+      ctx.fill()
+      // grain: light and dark specks
+      for (let i = 0; i < 34; i++) {
+        const a = (i * 0.618) % 1, b = (i * 0.377) % 1
+        const gx = fr.cx + (a * 2 - 1) * shape.rMax * 0.88 * view.ppc, gy = top + b * Math.max(2, bot - top - 2)
+        ctx.fillStyle = i % 3 === 0 ? 'rgba(255,255,255,0.55)' : 'rgba(0,0,0,0.3)'
+        ctx.fillRect(gx, gy, 1.2 + (i % 2) * 0.6, 1.2)
+      }
+      // glass shading over the heap
+      if (typeof ctx.createLinearGradient === 'function') {
+        const sg = ctx.createLinearGradient(fr.cx - rr, 0, fr.cx + rr, 0)
+        sg.addColorStop(0, 'rgba(0,0,0,0.28)'); sg.addColorStop(0.16, 'rgba(255,255,255,0.22)'); sg.addColorStop(0.45, 'rgba(255,255,255,0)'); sg.addColorStop(0.9, 'rgba(0,0,0,0.16)'); sg.addColorStop(1, 'rgba(0,0,0,0.32)')
+        ctx.fillStyle = sg
+        ctx.fillRect(fr.cx - rr, top - crest, rr * 2, bot - top + crest + 2)
+      }
       ctx.restore()
     } else drawLiquid(ctx, P, shape, fr, shape.capacity_mL * 0.72, { colour: look.colour, line })
     drawGlass(ctx, P, shape, data, fr, { line })
@@ -585,10 +716,19 @@ function drawVessel(ctx: CanvasRenderingContext2D, P: ChemPalette, view: View, s
     ctx.save()
     cavityPath(ctx, shape, f)
     ctx.clip()
-    const yGas = fy(f, gasDepth), yMouth = fy(f, shape.top)
+    const yGas = fy(f, gasDepth), yMouth = fy(f, shape.top), yClosed = fy(f, shape.h[0])
     ctx.fillStyle = P.water
     ctx.fillRect(f.cx - (shape.rMax + 1) * view.ppc, yGas, (shape.rMax + 1) * 2 * view.ppc, yMouth - yGas)
     if (gasShare < 1) { ctx.strokeStyle = P.waterLine; ctx.lineWidth = Math.max(1, line * 1.25); ctx.beginPath(); ctx.moveTo(f.cx - shape.rMax * view.ppc, yGas); ctx.lineTo(f.cx + shape.rMax * view.ppc, yGas); ctx.stroke() }
+    // the collected gas above the displaced water: coloured gases read as a tinted volume in the jar
+    if (v.gasColour && gasShare > 0.01 && absorption(v.gasColour) > 0.004) {
+      const gc = v.gasColour
+      drawGasVolume(ctx, P, {
+        x0: f.cx - (shape.rMax + 1) * view.ppc, x1: f.cx + (shape.rMax + 1) * view.ppc,
+        yTop: Math.min(yClosed, yGas) + 1, yBottom: Math.max(yClosed, yGas) - 1,
+        colour: [gc[0], gc[1], gc[2]], heavy: 0, fill: 1, time: s.phen?.time ?? 0, calm: s.calm, q: realismQuality()
+      })
+    }
     ctx.restore()
     // gas arriving bubbles up through the water in the jar
     const up: Frame = { cx: f.cx, base: yMouth, ppc: view.ppc }
@@ -619,13 +759,31 @@ function drawVessel(ctx: CanvasRenderingContext2D, P: ChemPalette, view: View, s
     const visualColour = s.continuum ? s.continuum.colourOf(v, s.calm) : v.colour ?? null
     const visualAgitation = s.continuum ? s.continuum.agitationOf(v, agitation) : agitation
     surface = drawLiquid(ctx, P, shape, f, volume_mL, { uTube, layers: s.layers(v) ?? undefined, under_mL, line, colour: visualColour, agitation: visualAgitation, time: s.phen?.time ?? 0 })
-    // a coloured gas above the liquid (chlorine, nitrogen dioxide): the head space in the core's colour
-    if (v.gasColour && absorption(v.gasColour) > 0.004) {
-      ctx.save(); cavityPath(ctx, shape, f, uTube); ctx.clip()
-      const yTop = fy(f, shape.top + 1), ySurf = fy(f, surface ?? shape.h[0])
-      ctx.fillStyle = `rgba(${v.gasColour[0]}, ${v.gasColour[1]}, ${v.gasColour[2]}, ${Math.min(0.85, Math.pow(absorption(v.gasColour), 0.55)).toFixed(3)})`
-      ctx.fillRect(f.cx - (p.halfW + 1) * view.ppc, Math.min(yTop, ySurf), (p.halfW + 1) * 2 * view.ppc, Math.abs(ySurf - yTop))
-      ctx.restore()
+    // a coloured gas in the head space (chlorine, nitrogen dioxide): a volume that settles low or high by
+    // its density, with internal billows — not a flat tint. The core's `gasColour` is preferred; while a
+    // `gas` event is still fresh (NO2 leaving copper + nitric acid) its colour fills the flask as well.
+    {
+      const liveGas = eff.find(e => e.key === 'gas' && e.colour)
+      const gc = v.gasColour ?? (liveGas ? parseRgbColour(liveGas.colour) : null)
+      const strong = v.gasColour ? absorption(v.gasColour) > 0.004 : !!liveGas
+      if (gc && strong) {
+        const gasMol = (v.gas ?? []).reduce((sum, g) => sum + (g.n > 0 ? g.n : 0), 0)
+        const gasVol = Math.max(v.gas_mL || 0, gasMol * 24400)
+        const free = Math.max(1, v.capacity_mL - v.volume_mL - under_mL)
+        const fromCore = Math.min(1, Math.max(0.06, gasVol / free))
+        const fromEffect = liveGas ? 0.35 + 0.5 * Math.max(0.15, Math.min(1, liveGas.strength)) : 0
+        const fill = v.gasColour ? fromCore : fromEffect
+        const heavy = v.gasColour ? mixtureDensity(v.gas) - 1 : (liveGas?.reaction ? relativeDensity(liveGas.reaction) - 1 : 0.5)
+        const topY = fy(f, shape.top) - 1
+        const botY = surface !== null ? fy(f, surface) : fy(f, shape.h[0]) + 1
+        ctx.save(); cavityPath(ctx, shape, f, uTube); ctx.clip()
+        drawGasVolume(ctx, P, {
+          x0: f.cx - (shape.rMax + 1) * view.ppc, x1: f.cx + (shape.rMax + 1) * view.ppc,
+          yTop: Math.min(topY, botY), yBottom: Math.max(topY, botY),
+          colour: [gc[0], gc[1], gc[2]], heavy, fill, time: s.phen?.time ?? 0, calm: s.calm, q: realismQuality()
+        })
+        ctx.restore()
+      }
     }
     sources = drawSolids(ctx, P, shape, f, solids, uTube, line)
     const cell = s.continuum?.cell(v.id)
@@ -643,10 +801,25 @@ function drawVessel(ctx: CanvasRenderingContext2D, P: ChemPalette, view: View, s
         const x = f.cx + (onTop ? Math.sin(t * 1.3 + i * 2.1) * span * 0.75 + Math.sin(t * 3.7 + i) * span * 0.15 : 0)
         const y = fy(f, h) + (onTop ? -r * 0.35 : -r)
         if (onTop && !s.calm) { ctx.strokeStyle = P.waterLine; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(x, y + r * 0.6, r * 1.6, Math.PI * 0.15, Math.PI * 0.85); ctx.stroke() }
-        ctx.fillStyle = s.solid(b.id).colour ?? P.metal
+        // the molten bead glows: a warm halo, a shaded metal ball and a specular glint
+        if (realisticOn() && typeof ctx.createRadialGradient === 'function') {
+          const gl = ctx.createRadialGradient(x, y, r * 0.4, x, y, r * 2.6)
+          gl.addColorStop(0, P.dark ? 'rgba(255,190,90,0.5)' : 'rgba(255,170,70,0.4)')
+          gl.addColorStop(1, 'rgba(255,150,50,0)')
+          ctx.save(); ctx.globalCompositeOperation = 'screen'; ctx.fillStyle = gl
+          ctx.beginPath(); ctx.arc(x, y, r * 2.6, 0, Math.PI * 2); ctx.fill(); ctx.restore()
+        }
+        const sc = parseRgbColour(s.solid(b.id).colour) ?? [170, 176, 186]
+        if (realisticOn() && typeof ctx.createRadialGradient === 'function') {
+          const bg = ctx.createRadialGradient(x - r * 0.35, y - r * 0.38, r * 0.08, x, y, r * 1.15)
+          bg.addColorStop(0, `rgb(${Math.min(255, sc[0] + 120)},${Math.min(255, sc[1] + 120)},${Math.min(255, sc[2] + 120)})`)
+          bg.addColorStop(0.45, `rgb(${sc[0]},${sc[1]},${sc[2]})`)
+          bg.addColorStop(1, `rgb(${Math.round(sc[0] * 0.4)},${Math.round(sc[1] * 0.4)},${Math.round(sc[2] * 0.42)})`)
+          ctx.fillStyle = bg
+        } else ctx.fillStyle = s.solid(b.id).colour ?? P.metal
         ctx.strokeStyle = P.ink2; ctx.lineWidth = Math.max(0.75, line * 0.8)
         ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke()
-        ctx.fillStyle = P.glassLight; ctx.beginPath(); ctx.arc(x - r * 0.35, y - r * 0.35, r * 0.3, 0, Math.PI * 2); ctx.fill()
+        ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.beginPath(); ctx.ellipse(x - r * 0.34, y - r * 0.36, r * 0.28, r * 0.18, -0.5, 0, Math.PI * 2); ctx.fill()
         sources.push([x, y])
       })
       ctx.restore()

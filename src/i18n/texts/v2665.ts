@@ -30,4 +30,6 @@ export const TEXTS_2665: Record<string, readonly [string, string]> = {
   '倾斜手机时微调仪器倾角与液体晃动，让倾倒更接近真实手感（手机端默认开启）。': ['Tilt your phone to nudge glassware and liquid sloshing for a more natural pour (on by default on phones).', 'Neigen Sie das Telefon, um Gefäße und das Schwappen der Flüssigkeit fein zu steuern (auf Telefonen standardmäßig aktiv).'],
   '拟真光影': ['Realistic lighting', 'Realistische Beleuchtung'],
   '为物体、玻璃器皿与液体加入立体光照、材质高光与阴影，更接近真实实验画面；关闭则回到简洁线稿视图。': ['Adds dimensional lighting, material highlights and shadows to bodies, glassware and liquids for a lifelike lab view; turn off for the clean line-art view.', 'Fügt Körpern, Glasgeräten und Flüssigkeiten räumliche Beleuchtung, Materialglanz und Schatten für eine realistische Laboransicht hinzu; ausschalten für die klare Strichzeichnung.'],
+  '倒入 {0}': ['Pour into {0}', 'In {0} gießen'],
+  '松手放置': ['Release to place', 'Loslassen zum Abstellen'],
 }

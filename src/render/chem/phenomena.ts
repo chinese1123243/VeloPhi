@@ -11,6 +11,9 @@
  */
 import type { ChemPalette } from './palette'
 import { adaptiveQuality } from '../../platform/adaptiveQuality'
+import { drawPuff, parseCss, mixRgb } from './fire'
+import type { RGB } from './fire'
+import { relativeDensity } from './gas'
 
 /** An effect the store keeps alive for a vessel. */
 export interface ActiveEffect {
@@ -28,6 +31,8 @@ export interface ActiveEffect {
   /** The solid that reacts (a piece that melts and darts) and the one that forms. */
   reactant?: string
   product?: string
+  /** The catalogue id of the reaction or, for a leaving gas, of the gas species. */
+  reaction?: string
 }
 
 /** Where on the screen an effect of a vessel happens. */
@@ -61,7 +66,7 @@ export function crackPath(ctx: CanvasRenderingContext2D, a: Anchor) {
   ctx.moveTo(x0 + 0.14 * a.mouthR, y0 + 0.43 * len); ctx.lineTo(x0 + 0.42 * a.mouthR, y0 + 0.52 * len)
 }
 
-interface Particle { x: number; y: number; vx: number; vy: number; age: number; life: number; r: number }
+interface Particle { x: number; y: number; vx: number; vy: number; age: number; life: number; r: number; seed?: number }
 interface Pool { list: Particle[]; owed: number; seed: number }
 
 const CAP = 36
@@ -91,7 +96,7 @@ export class Phenomena {
    * Particles of one kind: spawned at `rate` a second by `spawn`, moved by their velocity and `gravity` (px/s²),
    * dropped when old. Under reduced motion a still set of them is laid out along their paths.
    */
-  private particles(key: string, rate: number, dt: number, calm: boolean, spawn: (p: Particle, r: () => number) => void, gravity = 0): Particle[] {
+  private particles(key: string, rate: number, dt: number, calm: boolean, spawn: (p: Particle, r: () => number) => void, gravity = 0, steer?: (p: Particle, dt: number) => void): Particle[] {
     const pool = this.pool(key)
     const r = () => this.rand(pool)
     const cap = Math.max(8, Math.round(CAP * adaptiveQuality.detail))
@@ -115,7 +120,7 @@ export class Phenomena {
       pool.list.push(q)
     }
     if (pool.owed > 3) pool.owed = 3
-    for (const q of pool.list) { q.age += dt; q.vy += gravity * dt; q.x += q.vx * dt; q.y += q.vy * dt }
+    for (const q of pool.list) { q.age += dt; q.vy += gravity * dt; q.x += q.vx * dt; q.y += q.vy * dt; steer?.(q, dt) }
     pool.list = pool.list.filter(q => q.age < q.life)
     return pool.list
   }
@@ -181,7 +186,7 @@ export class Phenomena {
         case 'flame': {
           // a burning solid burns where it lies; a gas burns at the mouth
           const [x, y] = a.solid ?? [a.mouthX, a.mouthY]
-          flame(x, y, (0.7 + 0.9 * s) * a.ppc, flameTone(P, e.flame))
+          flame(x, y, (0.9 + 1.05 * s) * a.ppc, flameTone(P, e.flame))
           break
         }
         case 'glow': {
@@ -213,31 +218,85 @@ export class Phenomena {
         }
         case 'smoke':
         case 'fog': {
-          // smoke: particles of the product rising and spreading from where it forms, out of an open mouth; fog: finer,
-          // paler, hanging over the mouth
+          // smoke: billows of the product rising and spreading from where it forms, out of an open mouth;
+          // fog: finer, paler volumes hanging over the mouth. Drawn as soft overlapping puffs with a shaded
+          // underside so the cloud has volume instead of being a set of flat discs.
           const fog = e.key === 'fog'
-          const list = this.particles(`${id}|${e.key}`, (fog ? 10 : 14) * s, dt, calm, (q, r) => {
+          const k = a.ppc
+          const list = this.particles(`${id}|${e.key}`, (fog ? 9 : 14) * s, dt, calm, (q, r) => {
             const [x0, y0] = fog ? [a.mouthX, a.mouthY] : at
-            q.x = x0 + (r() - 0.5) * a.mouthR * 1.2; q.y = y0 - r() * 4
-            q.vx = (r() - 0.5) * 10; q.vy = -(fog ? 6 + r() * 6 : 16 + r() * 14)
-            q.life = fog ? 2.2 + r() : 2.6 + r() * 1.2; q.r = (fog ? 0.35 : 0.22 + r() * 0.2) * a.ppc
+            q.x = x0 + (r() - 0.5) * a.mouthR * 1.3; q.y = y0 - r() * 4
+            q.vx = (r() - 0.5) * (fog ? 0.55 : 0.85) * k; q.vy = -(fog ? 0.4 + r() * 0.5 : 1.1 + r() * 1.0) * k
+            q.life = fog ? 2.6 + r() * 1.2 : 2.9 + r() * 1.3; q.r = (fog ? 0.46 : 0.36 + r() * 0.24) * k
+            q.seed = r() * 6.28
+          }, 0, (q) => {
+            q.vx += Math.sin(q.y * 0.03 + (q.seed ?? 0)) * 0.7 * k * dt
+            q.vy += (fog ? 0.15 : -0.5) * k * dt
+            q.r *= 1 + 0.16 * dt
           })
+          const sc = parseCss(e.colour) ?? parseCss(fog ? P.fog : P.smoke) ?? [150, 152, 162]
+          const col: RGB = [sc[0], sc[1], sc[2]]
+          const shade = mixRgb(col, [18, 20, 26], 0.38)
+          const detail = adaptiveQuality.detail
           ctx.save()
-          ctx.fillStyle = e.colour ?? (fog ? P.fog : P.smoke)
-          for (const q of list) { const u = q.age / q.life; ctx.globalAlpha = (fog ? 0.5 : 0.75) * (1 - u) * Math.min(1, u * 6); ctx.beginPath(); ctx.arc(q.x, q.y, q.r * (1 + u * (fog ? 2.5 : 1.8)), 0, Math.PI * 2); ctx.fill() }
+          for (const q of list) {
+            const u = q.age / q.life
+            const fade = (1 - u) * Math.min(1, u * 6) * Math.min(1, (q.life - q.age) * 4)
+            const wob = Math.sin(q.age * 1.4 + (q.seed ?? 0)) * a.ppc * 0.1 * u
+            if (detail >= 0.7) drawPuff(ctx, shade, q.x - wob, q.y + q.r * 0.26 * (1 + u * 1.4), q.r * (1 + u * (fog ? 2.2 : 1.7)), (fog ? 0.28 : 0.33) * fade, 0.86)
+            drawPuff(ctx, col, q.x + wob, q.y, q.r * (1 + u * (fog ? 2.4 : 1.85)), (fog ? 0.44 : 0.5) * fade, 0.9)
+          }
           ctx.restore()
           break
         }
         case 'gas': {
-          // a coloured gas leaving an open vessel: soft wisps of its colour rising from the mouth and thinning out
+          // A coloured gas leaving an open vessel: a volumetric plume whose motion follows its density.
+          // Light gases (H₂, NH₃) stream up and thin out; heavy ones (Cl₂, NO₂, SO₂, CO₂) roll down the
+          // side of the vessel and spread as a low pool along the bench.
           if (!a.open) break
-          const list = this.particles(`${id}|gas`, 10 * s, dt, calm, (q, r) => {
-            q.x = a.mouthX + (r() - 0.5) * a.mouthR * 1.2; q.y = a.mouthY - 1
-            q.vx = (r() - 0.5) * 0.5 * a.ppc + 0.25 * a.ppc; q.vy = -(0.5 + r() * 0.6) * a.ppc; q.life = 3.2 + r() * 1.6; q.r = (0.3 + r() * 0.25) * a.ppc
+          const heavy = relativeDensity(e.reaction) - 1
+          const sinking = heavy > 0.08
+          const k = a.ppc
+          const floorY = a.floorY - 1
+          const list = this.particles(`${id}|gas`, (sinking ? 15 : 18) * s, dt, calm, (q, r) => {
+            q.x = a.mouthX + (r() - 0.5) * a.mouthR * 1.5
+            q.y = a.mouthY - 2 + r() * 3
+            const side = q.x < a.mouthX ? -1 : 1
+            q.vx = side * (sinking ? 0.5 + r() * 0.9 : 0.4 + r() * 0.8) * k
+            q.vy = sinking ? (0.5 + r() * 0.8) * k : -(2.0 + r() * 2.6) * k
+            q.life = sinking ? 2.8 + r() * 1.5 : 2.4 + r() * 1.5
+            q.r = (0.42 + r() * 0.26) * k
+            q.seed = r() * 6.28
+          }, 0, (q) => {
+            const sd = q.seed ?? 0
+            q.r *= 1 + 0.28 * dt
+            if (sinking) {
+              q.vy += 2.8 * k * dt
+              q.vx += Math.sin(q.y * 0.035 / k * 10 + sd) * 0.45 * k * dt
+              if (q.y > floorY - q.r * 0.3) {
+                q.y = floorY - q.r * 0.3
+                if (q.vy > 0) q.vy = 0
+                q.vx += (q.vx >= 0 ? 1 : -1) * 0.7 * k * dt
+                q.r *= 1 + 0.42 * dt
+                q.life += dt * 0.45
+              }
+            } else {
+              q.vy -= 1.2 * k * dt
+              q.vx += Math.sin(q.age * 1.7 + sd) * 0.55 * k * dt
+            }
           })
+          const sc = parseCss(e.colour) ?? parseCss(P.smoke) ?? [150, 152, 162]
+          const col: RGB = [sc[0], sc[1], sc[2]]
+          const shade = mixRgb(col, [14, 16, 22], 0.32)
+          const detail = adaptiveQuality.detail
           ctx.save()
-          ctx.fillStyle = e.colour ?? P.smoke
-          for (const q of list) { const u = q.age / q.life; ctx.globalAlpha = 0.32 * (1 - u) * Math.min(1, u * 4); ctx.beginPath(); ctx.arc(q.x + Math.sin(q.age * 1.3 + q.r) * 0.25 * a.ppc, q.y, q.r * (1 + u * 3), 0, Math.PI * 2); ctx.fill() }
+          for (const q of list) {
+            const u = q.age / q.life
+            const fade = Math.min(1, u * 7) * Math.pow(Math.max(0, 1 - u), 1.12)
+            const wob = Math.sin(q.age * 1.6 + (q.seed ?? 0)) * a.ppc * 0.12 * u
+            if (detail >= 0.7) drawPuff(ctx, shade, q.x - wob, q.y + q.r * 0.3, q.r * 1.05, 0.24 * fade, 0.82)
+            drawPuff(ctx, col, q.x + wob, q.y, q.r * (1.18 + 0.24 * u), 0.34 * fade, 0.9)
+          }
           ctx.restore()
           break
         }
