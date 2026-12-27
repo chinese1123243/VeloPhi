@@ -100,7 +100,7 @@ export function useDraw(vp: ViewportCore, buildOverlay: () => EditorOverlay): Pa
     } finally {
       // the insets belong to this viewport's floating controls: an export drawn afterwards starts without them
       setBottomInset(0, 0, 0)
-      adaptiveQuality.sample(performance.now() - t0)
+      adaptiveQuality.sample(Math.min(100, performance.now() - t0))
     }
   }
 

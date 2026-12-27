@@ -44,6 +44,7 @@ import { Continuum } from '../../../chem/continuum'
 import { DropMeter, PourMeter, SOLID_RATE, TIP_S, addAmount, inMouthZone, mouthZone, pourAmount } from '../../../chem/pouring'
 import { feedback } from '../../../platform/feedback'
 import { deviceTilt } from '../../../platform/tilt'
+import { coarsePointer } from '../../../platform/device'
 import { RIG, bottleShapeKind, fixtureBox, isBurner, spotsFor } from '../../../chem/rig'
 import { chemColour, chemEquilibrium, chemSpecies } from '../../../engine/chem'
 import { reagentName, reagentOf } from '../../../chem/catalog'
@@ -141,6 +142,9 @@ function handView(list: Placed[]) {
   const look = l?.from === 'bottle' && l.reagent ? bottleLook(l.reagent) : null
   return { tool: hand.tool, x, y, loaded: !!l, liquid: l?.from === 'vessel' ? l.colour ?? null : look?.colour ?? null, solid: l?.solid ? rgb(l.solid) : look?.solid ?? null, squeezed: !!handDrops && handDrops.meter.drops > 0, floor, flare: !!hand.splint && hand.splint.relit && hand.splint.until > Date.now() }
 }
+
+/** Extra reach of the pour zone: a finger is less precise than a cursor and hides what it points at (cm). */
+const pourSlop = () => (coarsePointer() ? 2.4 : 0.4)
 
 const calm = () => calmMotion()
 const moving = () => {
@@ -464,9 +468,21 @@ function onMove(e: PointerEvent) {
   const p = toBench(px, py)
   const others = placed.value.filter(q => q.id !== d.id)
   const hadPour = d.pourTo, hadSpot = d.spot
-  // over a mouth: pour there (the source tips at it); over a vessel's body: drop on it; else: the place it would take
-  const mouth = d.meter ? pourTargetAt(others, p.x, p.y) : null
   const src = placed.value.find(q => q.id === d.id)
+  // over a mouth: pour there (the source tips at it); over a vessel's body: drop on it; else: the place it would take.
+  // 26.66: a pour starts when EITHER the finger or the source's own lip is over the target's mouth — the lip is
+  // what the user lines up — and it sticks once started (the zone grows by a margin) so a small wobble never
+  // interrupts a pour that is under way.
+  let mouth: Placed | null = null
+  if (d.meter) {
+    const slop = pourSlop()
+    const lipX = src ? src.x + d.dx : p.x, lipY = src ? src.mouth + d.dy : p.y
+    mouth = pourTargetAt(others, p.x, p.y, slop) ?? pourTargetAt(others, lipX, lipY, slop)
+    if (!mouth && d.pourTo) {
+      const stay = slop + 3
+      mouth = pourTargetAt(others, p.x, p.y, stay) ?? pourTargetAt(others, lipX, lipY, stay)
+    }
+  }
   d.pourTo = mouth?.id ?? null
   if (mouth && src) d.fromLeft = src.x <= mouth.x
   const over = mouth ?? vesselAt(others, p.x, p.y, 0.2)
@@ -482,7 +498,7 @@ function bottleOver(d: Drag, p: { x: number; y: number }) {
   const f = bench.fixtureOf(d.id)
   const b = d.bottle!
   const hadPour = d.pourTo
-  const mouth = pourTargetAt(placed.value, p.x, p.y)
+  const mouth = pourTargetAt(placed.value, p.x, p.y, pourSlop())
   if (mouth && f && f.style !== 'dropper' && !f.open) {
     if (!b.warned) { ruleNote(tl('规则：先取下瓶塞，倒放在桌面上')); b.warned = true }
     d.pourTo = null
@@ -541,12 +557,12 @@ function canPourFrom(id: string): boolean {
 }
 
 /** The vessel whose mouth zone holds a bench point (the nearest mouth when two zones overlap). */
-function pourTargetAt(list: Placed[], x: number, y: number): Placed | null {
+function pourTargetAt(list: Placed[], x: number, y: number, slop = 0): Placed | null {
   let best: Placed | null = null, dist = Infinity
   for (const q of list) {
     if (q.flip || q.v.closed || q.kind.vessel?.draw.lid) continue
     const m = mouthOf(q)
-    if (!inMouthZone(mouthZone(m.x, m.y, m.r), x, y)) continue
+    if (!inMouthZone(mouthZone(m.x, m.y, m.r, slop), x, y)) continue
     const dd = Math.abs(x - m.x) + Math.abs(y - m.y) * 0.3
     if (dd < dist) { dist = dd; best = q }
   }

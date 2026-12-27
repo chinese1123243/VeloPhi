@@ -192,8 +192,9 @@ export function paintStaticBody(ctx: CanvasRenderingContext2D, cam: Camera, b: B
         ctx.fill()
       }
     }
-    // Fine brushed grain aligned to the longest edge, clipped to the top face
-    if (quality > 0 && maxX - minX > 20 && maxY - minY > 12) {
+    // Fine brushed grain aligned to the longest edge, clipped to the top face (26.66: full tier only —
+    // the face of an incline covers most of a phone canvas and the clipped stroke loop is not cheap)
+    if (quality >= 2 && maxX - minX > 20 && maxY - minY > 12) {
       let ax = 1, ay = 0, best = -1
       for (let i = 0; i < v.length; i++) {
         const [x0, y0] = v[i], [x1, y1] = v[(i + 1) % v.length]

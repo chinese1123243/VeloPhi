@@ -35,7 +35,7 @@ export function useLabCanvas(active: () => boolean, draw: LabDraw, animate: () =
       ctx.fillRect(0, 0, w, h)
       const t0 = performance.now()
       draw(ctx, w, h, dt, P)
-      adaptiveQuality.sample(performance.now() - t0)
+      adaptiveQuality.sample(Math.min(100, performance.now() - t0))
     }
     pending = false
     if (animate()) raf = requestAnimationFrame(frame)

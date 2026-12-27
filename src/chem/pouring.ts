@@ -111,10 +111,13 @@ export class DropMeter {
 /** The region over a mouth where a carried vessel pours in: `x0 … x1` across, `y0 … y1` up (cm). */
 export interface MouthZone { x0: number; x1: number; y0: number; y1: number }
 
-/** The pour zone above a mouth at (x, mouthY) of inner radius `r` (cm). */
-export function mouthZone(x: number, mouthY: number, r: number): MouthZone {
-  const half = Math.max(1.6, r + 2.2)
-  return { x0: x - half, x1: x + half, y0: mouthY - 1.2, y1: mouthY + 11 }
+/**
+ * The pour zone above a mouth at (x, mouthY) of inner radius `r` (cm). `slop` (cm, default 0) widens
+ * the zone for touch: a finger is larger than a cursor and hides the mouth it aims at.
+ */
+export function mouthZone(x: number, mouthY: number, r: number, slop = 0): MouthZone {
+  const half = Math.max(1.6, r + 2.2) + slop
+  return { x0: x - half, x1: x + half, y0: mouthY - 1.2 - slop * 0.6, y1: mouthY + 11 + slop }
 }
 
 export function inMouthZone(z: MouthZone, x: number, y: number): boolean {

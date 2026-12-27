@@ -311,14 +311,15 @@ export function drawBench(ctx: CanvasRenderingContext2D, P: ChemPalette, view: V
       ctx.clip()
       ctx.translate(0, 2 * yBench)
       ctx.scale(1, -1)
-      if (typeof ctx.filter === 'string') ctx.filter = 'blur(1.6px)'
+      // 26.66: no blur filter here — a filtered draw is tens of milliseconds on a phone; the low
+      // alpha and the fade below carry the soft look instead
       for (const p of s.placed) {
         if (Math.abs(p.e.y) >= 0.25 || p.flip || p.trough) continue
         const f = frameOf(view, p)
         const data = p.kind.vessel
         if (!data) continue
         ctx.save()
-        ctx.globalAlpha = 0.26
+        ctx.globalAlpha = 0.20
         try {
           drawLiquid(ctx, P, p.shape, f, p.v.volume_mL, { colour: p.v.colour ?? null, line })
           drawGlass(ctx, P, p.shape, data, f, { line })

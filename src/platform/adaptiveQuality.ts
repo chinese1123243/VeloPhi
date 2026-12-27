@@ -72,6 +72,9 @@ export class AdaptiveQuality {
 
 /** Shared across the scene viewport and the lab canvases; one slow page lowers the load for all of them. */
 export const adaptiveQuality = new AdaptiveQuality()
+// 26.66: a touch device starts on the balanced tier (1.5× backing pixels, lighter effects) instead of
+// discovering the phone's budget frame by frame; it steps up again once frames are comfortably fast.
+if (coarsePointer()) { for (let i = 0; i < SLOW_FRAMES; i++) adaptiveQuality.sample(40) }
 
 /** Backing pixel ratio for a canvas: `canvasDpr()` stepped down by the current quality tier. */
 export function adaptiveDpr(): number {

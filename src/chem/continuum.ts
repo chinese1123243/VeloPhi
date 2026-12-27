@@ -15,6 +15,7 @@ import { levelOf, radiusAt, shapeOf } from './apparatus'
 import type { ChemPalette } from '../render/chem/palette'
 import type { Frame } from '../render/chem/glass'
 import { cavityPath, fx, fy } from '../render/chem/glass'
+import { adaptiveQuality } from '../platform/adaptiveQuality'
 
 type Rgb = readonly [number, number, number]
 
@@ -317,7 +318,8 @@ export function drawContinuumInside(
     ctx.fillStyle = grad
     ctx.fillRect(f.cx - half, ySurf, half * 2, hLiquid)
     // suspended specks drifting slowly downward
-    const specks = Math.min(36, Math.round(cell.turbidity * 40))
+    const q = adaptiveQuality.tier
+    const specks = Math.min(q >= 2 ? 36 : 16, Math.round(cell.turbidity * (q >= 2 ? 40 : 20)))
     ctx.fillStyle = P.ink3 ?? P.ink2
     ctx.globalAlpha = Math.min(0.5, cell.turbidity * 0.6)
     for (let i = 0; i < specks; i++) {
@@ -330,24 +332,24 @@ export function drawContinuumInside(
     ctx.globalAlpha = 1
     // Floc clouds: soft clumps of the precipitate forming, then sinking to the floor as they settle.
     if (tint) {
-      const n = Math.min(16, Math.max(4, Math.round(cell.turbidity * 20)))
+      // 26.66: flat translucent clumps instead of a radial gradient per cloud (a radial fill per clump
+      // was one of the costliest parts of a phone frame); fewer still on the lower tiers
+      const n = Math.min(q >= 2 ? 14 : 8, Math.max(3, Math.round(cell.turbidity * (q >= 2 ? 20 : 12))))
       const settle = 1 - cell.settled * 0.8
+      const a = Math.min(0.50, 0.24 + cell.turbidity * 0.38) * (1 - cell.settled * 0.35) * (0.5 + 0.5 * settle)
+      ctx.fillStyle = `rgb(${tint[0]},${tint[1]},${tint[2]})`
       for (let i = 0; i < n; i++) {
         const u = ((i * 0.6180339887) % 1) * 1.62 - 0.81
         const phase = (time * 0.10 + i * 0.37) % 1
         const y = ySurf + (0.14 + 0.72 * phase * (1 - cell.settled * 0.6)) * hLiquid
         const x = f.cx + u * half * 0.78
         const rr = Math.max(4, (0.14 + 0.055 * (i % 3)) * half * (0.8 + 0.4 * Math.sin(time * 1.7 + i)))
-        const g = ctx.createRadialGradient(x, y, 0, x, y, rr)
-        const a = Math.min(0.56, 0.26 + cell.turbidity * 0.42) * (1 - cell.settled * 0.35) * (0.5 + 0.5 * settle)
-        g.addColorStop(0, `rgba(${tint[0]},${tint[1]},${tint[2]},${a.toFixed(3)})`)
-        g.addColorStop(0.6, `rgba(${tint[0]},${tint[1]},${tint[2]},${(a * 0.5).toFixed(3)})`)
-        g.addColorStop(1, `rgba(${tint[0]},${tint[1]},${tint[2]},0)`)
-        ctx.fillStyle = g
+        ctx.globalAlpha = a * (i % 2 ? 0.75 : 1)
         ctx.beginPath()
         ctx.ellipse(x, y, rr, rr * 0.82, 0, 0, Math.PI * 2)
         ctx.fill()
       }
+      ctx.globalAlpha = 1
     }
   }
   if (cell.settled > 0.02 && hLiquid > 3) {
