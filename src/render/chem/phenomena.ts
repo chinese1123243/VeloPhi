@@ -10,6 +10,7 @@
  * every effect is a still picture.
  */
 import type { ChemPalette } from './palette'
+import { adaptiveQuality } from '../../platform/adaptiveQuality'
 
 /** An effect the store keeps alive for a vessel. */
 export interface ActiveEffect {
@@ -93,9 +94,10 @@ export class Phenomena {
   private particles(key: string, rate: number, dt: number, calm: boolean, spawn: (p: Particle, r: () => number) => void, gravity = 0): Particle[] {
     const pool = this.pool(key)
     const r = () => this.rand(pool)
+    const cap = Math.max(8, Math.round(CAP * adaptiveQuality.detail))
     if (calm) {
       pool.list.length = 0
-      const n = Math.min(CAP, Math.max(0, Math.round(rate * 0.6)))
+      const n = Math.min(cap, Math.max(0, Math.round(rate * 0.6)))
       for (let i = 0; i < n; i++) {
         const q: Particle = { x: 0, y: 0, vx: 0, vy: 0, age: 0, life: 1, r: 1 }
         spawn(q, r)
@@ -106,7 +108,7 @@ export class Phenomena {
       return pool.list
     }
     pool.owed += rate * dt
-    while (pool.owed >= 1 && pool.list.length < CAP) {
+    while (pool.owed >= 1 && pool.list.length < cap) {
       pool.owed -= 1
       const q: Particle = { x: 0, y: 0, vx: 0, vy: 0, age: 0, life: 1, r: 1 }
       spawn(q, r)
@@ -315,6 +317,14 @@ export class Phenomena {
           const n = big ? 14 : 8
           for (let i = 0; i < n; i++) { const q = (i / n) * Math.PI * 2 + 0.3, r0 = R * 0.7, r1 = R * (i % 2 ? 0.95 : 1.2); ctx.moveTo(x + Math.cos(q) * r0, y + Math.sin(q) * r0); ctx.lineTo(x + Math.cos(q) * r1, y + Math.sin(q) * r1) }
           ctx.stroke()
+          if (!calm && u < 0.75 && adaptiveQuality.detail >= 0.7) {
+            // a short pressure ring expanding out of the flash
+            const w = u / 0.75
+            ctx.globalAlpha = (1 - w) * 0.55
+            ctx.strokeStyle = P.flashEdge
+            ctx.lineWidth = Math.max(1.2, (1 - w) * 2.5)
+            ctx.beginPath(); ctx.arc(x, y, R * (1.1 + w * 0.9), 0, Math.PI * 2); ctx.stroke()
+          }
           ctx.restore()
           break
         }

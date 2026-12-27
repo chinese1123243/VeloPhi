@@ -11,7 +11,7 @@ import type { Camera } from '../../../render/renderer'
 import { histogramOf } from '../../../render/manybody'
 import { outlineWorld, pulleyWorld } from '../../editor/geometry'
 import { SHEET_STOPS, landscape, phone, shell } from '../../layout'
-import { canvasDpr } from '../../../platform/device'
+import { adaptiveDpr } from '../../../platform/adaptiveQuality'
 import { viewStatus } from '../../viewStatus'
 import type { ViewportCore } from './state'
 import type { Painter } from './draw'
@@ -59,7 +59,7 @@ export function useCamera(vp: ViewportCore, painter: Painter): CameraControl {
     const r = h.getBoundingClientRect()
     vp.hostW = r.width; vp.hostH = r.height
     if (r.width < 1 || r.height < 1) return // Hidden: keep the last size, draw nothing
-    const dpr = canvasDpr()
+    const dpr = adaptiveDpr()
     c.width = Math.max(1, Math.round(r.width * dpr))
     c.height = Math.max(1, Math.round(r.height * dpr))
     c.style.width = `${r.width}px`

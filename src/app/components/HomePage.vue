@@ -148,4 +148,18 @@ h1 :deep(.wordmark) { font-size: var(--type-hero) !important; }
   .jname { font-size: var(--type-subtitle); }
   .title { gap: var(--space-3); }
 }
+/* Phones (26.66): the band is a fixed strip, not half the screen, so the five panels and the entries fit at once */
+@media (max-width: 760px) {
+  .home { grid-template-rows: 156px auto; }
+  .body { padding: 10px 14px 22px; gap: 12px; }
+  .title { gap: 12px; }
+  .lead { font-size: 15px; margin-top: 4px; }
+  .rule { display: none; }
+  .jumps { margin-top: 0; }
+  .jump { min-height: 52px; padding: 6px 4px; gap: 0 10px; }
+  .jline { display: -webkit-box; -webkit-line-clamp: 1; line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; font-size: var(--type-small); }
+  .offer { margin-top: 0; }
+  .entries { margin: 0; gap: 2px 4px; }
+  .entry { min-height: var(--touch-min); padding: 0 8px; }
+}
 </style>

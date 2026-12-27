@@ -59,14 +59,15 @@ void props
 </template>
 
 <style scoped>
-.sheet { position: absolute; left: 0; right: 0; bottom: 0; z-index: 30; display: flex; flex-direction: column; min-height: 0; background: var(--pane); border-radius: 18px 18px 0 0; box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.22), 0 0 0 0.5px var(--separator); animation: sheet-in 220ms var(--ease-out); transition: height 200ms var(--ease-out); }
+.sheet { position: absolute; left: 0; right: 0; bottom: 0; z-index: 30; display: flex; flex-direction: column; min-height: 0; background: var(--pane); border-radius: 20px 20px 0 0; box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.22), 0 0 0 0.5px var(--separator); animation: sheet-in 220ms var(--ease-out); transition: height 200ms var(--ease-out); }
 .sheet.dragging { transition: none; }
 @keyframes sheet-in { from { transform: translateY(40%); opacity: 0.4; } to { transform: none; opacity: 1; } }
-.grab { flex: 0 0 auto; touch-action: none; cursor: grab; padding: 6px 8px 2px 14px; }
-.handle { display: block; width: 40px; height: 5px; border-radius: 3px; background: var(--fill-strong); margin: 0 auto 4px; }
-.srow { display: flex; align-items: center; gap: 4px; min-height: 40px; }
+.grab { flex: 0 0 auto; touch-action: none; cursor: grab; padding: 5px 8px 0 14px; }
+.handle { display: block; width: 38px; height: 4px; border-radius: 3px; background: var(--fill-strong); margin: 0 auto 2px; }
+.srow { display: flex; align-items: center; gap: 2px; min-height: 38px; }
 .srow b { font-size: var(--type-body); }
 .srow .btn { min-width: 40px; min-height: 40px; }
-.sbody { flex: 1; min-height: 0; overflow: auto; position: relative; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+.sbody { flex: 1; min-height: 0; overflow: auto; position: relative; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; scrollbar-width: none; }
+.sbody::-webkit-scrollbar { display: none; }
 @media (prefers-reduced-motion: reduce) { .sheet { animation: none; transition: none; } }
 </style>

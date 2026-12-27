@@ -382,24 +382,27 @@ watch(phone, p => { if (!p) shell.sheet = null })
 .view { flex: 1; min-height: 160px; position: relative; --float-bottom: 64px; --float-left: 62px; }
 .center:has(.drawer) .view { --float-bottom: 0px; }
 /* 26.60 (D206): phones */
-.app.phone { flex-direction: column; }
+/* 26.66: a compact shell — lower bar, tighter sheet chrome, larger canvas */
+.app.phone { flex-direction: column; --bar-h: 44px; }
 .phone-studio { display: flex; flex-direction: column; gap: 0; padding: 0; }
 .phone-studio .view { flex: 1; min-height: 0; position: relative; overflow: hidden; --float-bottom: 0px; --float-left: 0px; }
 .phone-studio .view :deep(.viewport) { border-radius: 0; box-shadow: none; }
 .ptime { flex: 0 0 auto; background: var(--pane); border-top: 0.5px solid var(--separator); }
+.ptime :deep(.timeline.compact) { padding: 1px 6px 2px; }
+.ptime :deep(.timeline.compact .track.inline) { height: 22px; margin: 0 2px; }
 /* 26.63: a phone held sideways — the sheet is a panel at the right, full height, and the canvas keeps the rest */
 .phone-studio.side .view :deep(.sheet) { left: auto; right: 0; top: 0; bottom: 0; width: min(48%, 400px); height: 100% !important; border-radius: var(--radius-float) 0 0 var(--radius-float); animation: side-in var(--dur-enter) var(--ease-out); }
 .phone-studio.side .view :deep(.sheet .handle) { display: none; }
 @keyframes side-in { from { transform: translateX(30%); opacity: 0.4; } to { transform: none; opacity: 1; } }
 .nav-scrim { position: fixed; inset: 0; z-index: 9050; background: var(--scrim); animation: fade-in var(--dur-exit) ease; }
-.sheet-pad { padding: 4px 14px 16px; }
-.snaps { display: flex; gap: 16px; padding: 10px 2px 4px; }
+.sheet-pad { padding: 2px 12px 14px; }
+.snaps { display: flex; gap: 16px; padding: 6px 2px 2px; }
 .snap { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; }
 .ptitle { margin: 10px 2px 4px; font-weight: 600; }
-.chips { display: flex; gap: 6px; padding: 2px 14px 8px; }
+.chips { display: flex; gap: 6px; padding: 0 12px 8px; }
 .chips.scroll { overflow-x: auto; scrollbar-width: none; }
 .chips.scroll::-webkit-scrollbar { display: none; }
-.chips button { flex: 0 0 auto; min-height: 36px; padding: 0 14px; border: 0; border-radius: var(--radius-pill); background: var(--fill); color: var(--text-2); font: inherit; font-size: var(--type-small); cursor: pointer; }
+.chips button { flex: 0 0 auto; min-height: 34px; padding: 0 12px; border: 0; border-radius: var(--radius-pill); background: var(--fill); color: var(--text-2); font: inherit; font-size: var(--type-small); cursor: pointer; touch-action: manipulation; }
 .chips button.on { background: var(--accent); color: var(--on-accent); font-weight: 600; }
 .fill { position: relative; flex: 1; min-height: 0; height: calc(100% - 46px); }
 .abs { position: absolute; inset: 0; overflow: auto; }

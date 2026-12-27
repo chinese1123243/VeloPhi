@@ -32,6 +32,9 @@ import { settings } from './settings'
 import { clock } from '../units/clock'
 import type { Problem } from '../teaching/problems'
 import { tl } from '../i18n'
+import { feedback } from '../platform/feedback'
+import type { ImpactMaterial } from '../platform/feedback'
+import type { SimEvent } from '../engine/types'
 
 export type { DisplayOptions } from './settings'
 
@@ -752,6 +755,51 @@ function setFrame(k: number) {
   reportPlayhead()
 }
 
+/**
+ * Sensory feedback for the real events playback crossed in (t0, t1] (26.66). The strongest event in one frame
+ * wins and the feedback engine throttles per kind, so a dense impact sequence feels like a sequence of taps
+ * rather than a continuous buzz. Only playback calls this — seeking is silent.
+ */
+/** Pick a sound timbre from the colliding body's role and restitution. */
+function impactMaterialOf(rec: Recording, e: SimEvent): ImpactMaterial {
+  const byId = rec.system?.model?.byId
+  for (const c of e.changes) {
+    for (const id of c.bodies) {
+      const b = byId?.get(id)
+      if (!b) continue
+      const rest = b.material.restitution
+      const role = b.def.role
+      if (role === 'ball' || role === 'wheel') return rest > 0.55 ? 'glass' : 'rubber'
+      if (rest > 0.62) return 'metal'
+      if (rest < 0.16 && b.material.muS > 0.5) return 'rubber'
+      if (role === 'board' || role === 'block' || role === 'incline') return 'wood'
+    }
+  }
+  return 'stone'
+}
+
+export function feedbackForEvents(rec: Recording, t0: number, t1: number): void {
+  const evs = rec.events
+  if (!evs.length || !(t1 > t0)) return
+  let lo = 0, hi = evs.length
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (evs[mid].t <= t0) lo = mid + 1; else hi = mid }
+  let best = 0
+  let kind: 'impact' | 'snap' | 'crack' | null = null
+  let material: ImpactMaterial = 'stone'
+  for (let i = lo; i < evs.length && evs[i].t <= t1; i++) {
+    const e: SimEvent = evs[i]
+    if (e.changes.some(c => c.type === 'break')) { kind = 'crack'; best = 1; break }
+    if (e.changes.some(c => c.type === 'taut') && !kind) { kind = 'snap'; best = 0.6 }
+    const loss = e.impact?.loss ?? 0
+    if (loss > 1e-6) {
+      const s = Math.max(0.12, Math.min(1, Math.log10(1 + loss * 2000) / 3))
+      if (s > best) { best = s; kind = 'impact'; material = impactMaterialOf(rec, e) }
+    }
+  }
+  if (kind === 'impact') feedback.fire(kind, best, undefined, material)
+  else if (kind) feedback.fire(kind, best)
+}
+
 /** Start playback (from the start when at the end of a complete recording). */
 export function play() {
   const rec = state.recording
@@ -768,6 +816,7 @@ export function play() {
     const dtWall = Math.min(0.25, (now - lastWall) / 1000)
     lastWall = now
     const tMax = (r.frameCount - 1) * r.dt
+    const t0 = state.time
     let t = state.time + dtWall * state.speed
     if (t >= tMax) {
       if (state.computing) {
@@ -778,6 +827,7 @@ export function play() {
       else { setTime(tMax, now, true); state.playing = false; state.buffering = false; return }
     } else if (state.buffering) state.buffering = false
     setTime(t, now, false)
+    feedbackForEvents(r, t0, t)
     // The next chunk, if evicted, is recomputed off this thread before playback reaches it (26.51)
     prefetchChunk(r, Math.floor(state.frame / r.chunkFrames) + 1)
     rafId = requestAnimationFrame(tick)

@@ -7,6 +7,7 @@ import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { state } from '../store'
 import type { Palette } from '../../render/renderer'
 import { DARK, LIGHT } from '../../render/renderer'
+import { adaptiveDpr, adaptiveQuality } from '../../platform/adaptiveQuality'
 
 export type LabDraw = (ctx: CanvasRenderingContext2D, w: number, h: number, dt: number, P: Palette) => void
 
@@ -23,14 +24,18 @@ export function useLabCanvas(active: () => boolean, draw: LabDraw, animate: () =
     last = now
     const w = box.clientWidth, h = box.clientHeight
     if (w > 0 && h > 0) {
-      const dpr = window.devicePixelRatio || 1
+      // On touch devices the backing ratio follows the measured frame cost (2× → 1.5× → 1×), so a phone does
+      // not paint 2.25 times the pixels of a capped 2× canvas when the WebView is already behind.
+      const dpr = adaptiveDpr()
       if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); c.style.width = `${w}px`; c.style.height = `${h}px` }
       const ctx = c.getContext('2d')!
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
       const P = state.theme === 'dark' ? DARK : LIGHT
       ctx.fillStyle = P.bg
       ctx.fillRect(0, 0, w, h)
+      const t0 = performance.now()
       draw(ctx, w, h, dt, P)
+      adaptiveQuality.sample(performance.now() - t0)
     }
     pending = false
     if (animate()) raf = requestAnimationFrame(frame)
@@ -42,7 +47,7 @@ export function useLabCanvas(active: () => boolean, draw: LabDraw, animate: () =
     redraw()
   })
   onBeforeUnmount(() => { ro?.disconnect(); if (raf) cancelAnimationFrame(raf); raf = 0 })
-  watch(active, on => { if (on) { last = 0; redraw() } })
+  watch(active, on => { if (on) { last = 0; adaptiveQuality.reset(); redraw() } })
   watch(animate, on => { if (on) redraw() })
   watch(() => state.theme, redraw)
   /** Pointer position in canvas pixels. */

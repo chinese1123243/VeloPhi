@@ -21,4 +21,13 @@ export const TEXTS_2665: Record<string, readonly [string, string]> = {
   '从首页开始': ['Starts on the home page', 'Start auf der Startseite'],
   '每次启动都打开首页；Alt+1…5 直接去各面板。': ['Every start opens the home page; Alt+1…5 go straight to the panels.', 'Jeder Start öffnet die Startseite; Alt+1…5 führen direkt zu den Bereichen.'],
   '仪器可以倾倒、加塞、加热和组装；溢出、冲开塞子与骤冷炸裂都由求解器判定。': ['Glassware can be poured, stoppered, heated and assembled; overflow, a stopper blown out and a crack from sudden cooling are all decided by the solver.', 'Geräte lassen sich ausgießen, verschließen, erhitzen und zusammenbauen; Überlaufen, ein herausgedrückter Stopfen und ein Sprung durch plötzliches Abkühlen werden vom Löser bestimmt.'],
+  // ---- Sensory feedback (26.66) ----
+  '触感反馈': ['Haptic feedback', 'Haptische Rückmeldung'],
+  '碰撞、吸附、倾倒与反应按事件强度产生分级震动（手机端默认开启）。': ['Graded vibration for impacts, snapping, pouring and reactions (on by default on phones).', 'Abgestufte Vibration für Stöße, Einrasten, Gießen und Reaktionen (auf Telefonen standardmäßig aktiv).'],
+  '事件音效': ['Event sounds', 'Ereignis-Töne'],
+  '碰撞、液滴、点火与爆鸣的短促合成音（手机端默认开启）。': ['Short synthesised sounds for impacts, drops, ignition and pops (on by default on phones).', 'Kurze synthetische Töne für Stöße, Tropfen, Entzündung und Knall (auf Telefonen standardmäßig aktiv).'],
+  '倾斜感应': ['Tilt sensing', 'Neigungssensor'],
+  '倾斜手机时微调仪器倾角与液体晃动，让倾倒更接近真实手感（手机端默认开启）。': ['Tilt your phone to nudge glassware and liquid sloshing for a more natural pour (on by default on phones).', 'Neigen Sie das Telefon, um Gefäße und das Schwappen der Flüssigkeit fein zu steuern (auf Telefonen standardmäßig aktiv).'],
+  '拟真光影': ['Realistic lighting', 'Realistische Beleuchtung'],
+  '为物体、玻璃器皿与液体加入立体光照、材质高光与阴影，更接近真实实验画面；关闭则回到简洁线稿视图。': ['Adds dimensional lighting, material highlights and shadows to bodies, glassware and liquids for a lifelike lab view; turn off for the clean line-art view.', 'Fügt Körpern, Glasgeräten und Flüssigkeiten räumliche Beleuchtung, Materialglanz und Schatten für eine realistische Laboransicht hinzu; ausschalten für die klare Strichzeichnung.'],
 }

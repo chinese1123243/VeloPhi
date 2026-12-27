@@ -13,6 +13,7 @@ import type { ChemPalette } from './palette'
 import type { Frame } from './glass'
 import { STROKE, cavityPath, drawGlass, fx, fy, wallOf } from './glass'
 import { absorption } from './liquid'
+import { adaptiveQuality } from '../../platform/adaptiveQuality'
 
 type Pt = [number, number]
 
@@ -153,5 +154,29 @@ export function drawStream(ctx: CanvasRenderingContext2D, P: ChemPalette, x0: nu
   ctx.strokeStyle = P.waterLine
   ctx.lineWidth = Math.max(0.75, STROKE * line * 0.5)
   ctx.stroke()
+  // short bright segments travelling down the ribbon make the flow visible
+  if (adaptiveQuality.detail >= 0.7) {
+    ctx.save()
+    ctx.strokeStyle = P.glassLight
+    ctx.lineWidth = Math.max(0.8, width * 0.22)
+    ctx.lineCap = 'round'
+    ctx.globalAlpha = 0.6
+    for (let k = 0; k < 3; k++) {
+      const s = (time * 1.8 + k / 3) % 1
+      const i = Math.min(N - 1, Math.floor(s * N))
+      ctx.beginPath(); ctx.moveTo(pts[i][0], pts[i][1]); ctx.lineTo(pts[i + 1][0], pts[i + 1][1]); ctx.stroke()
+    }
+    ctx.restore()
+  }
+  // a small ripple where the stream meets the liquid
+  if (adaptiveQuality.detail >= 0.5) {
+    ctx.save()
+    ctx.strokeStyle = P.waterLine
+    ctx.lineWidth = Math.max(0.75, STROKE * line * 0.5)
+    ctx.globalAlpha = 0.65
+    const pulse = 1 + 0.22 * Math.sin(time * 22)
+    ctx.beginPath(); ctx.ellipse(x1, y1, width * 1.7 * pulse, Math.max(1.2, width * 0.42), 0, Math.PI, 0); ctx.stroke()
+    ctx.restore()
+  }
   ctx.restore()
 }

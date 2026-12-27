@@ -15,7 +15,8 @@ import type { ManyBodyText } from '../../../render/manybody'
 import type { EditorOverlay } from '../../../render/overlay'
 import { drawEditorOverlay } from '../../../render/overlay'
 import { editor } from '../../editor/editorState'
-import { canvasDpr } from '../../../platform/device'
+import { adaptiveDpr, adaptiveQuality } from '../../../platform/adaptiveQuality'
+import { applyOptics } from '../../../render/optics'
 import type { ViewportCore } from './state'
 
 /** Width at the top right of the studio canvas taken by the floating "fit view" button (28 px, 8 px from the edge). */
@@ -74,12 +75,24 @@ export function useDraw(vp: ViewportCore, buildOverlay: () => EditorOverlay): Pa
     if (!c || !visible()) return
     const ctx = c.getContext('2d')
     if (!ctx) return
+    // A quality tier change on a phone changes the backing ratio; resize the canvas in place without refitting.
+    const dpr = adaptiveDpr(), view = vp.cam.value
+    const w = Math.round(view.width * dpr), h = Math.round(view.height * dpr)
+    if (w > 0 && h > 0 && (c.width !== w || c.height !== h)) {
+      c.width = w; c.height = h
+      c.style.width = `${view.width}px`; c.style.height = `${view.height}px`
+    }
     // 26.65 (D5): in the studio the "fit view" button floats at the top right (Viewport.vue): the field legend keeps
     // left of it
     setBottomInset(vp.floatBottom, vp.floatLeft, vp.studio.value ? FIT_BUTTON_RESERVE : 0)
     syncCanvasTokens()
+    const t0 = performance.now()
     try {
       paint(ctx)
+      // Camera optics (bloom, vignette, grain) over the finished frame: purely a presentation pass
+      if (settings.effects.realistic && !effectsBroken) {
+        try { applyOptics(ctx, view.width, view.height, { dark: state.theme === 'dark' }) } catch { /* optics is optional */ }
+      }
     } catch (err) {
       // A failing visual effect must never leave the canvas blank: draw again without effects
       if (performance.now() - lastError > 2000) { console.error('[viewport] draw failed', err); lastError = performance.now() }
@@ -87,12 +100,13 @@ export function useDraw(vp: ViewportCore, buildOverlay: () => EditorOverlay): Pa
     } finally {
       // the insets belong to this viewport's floating controls: an export drawn afterwards starts without them
       setBottomInset(0, 0, 0)
+      adaptiveQuality.sample(performance.now() - t0)
     }
   }
 
   function paint(ctx: CanvasRenderingContext2D) {
     const cam = vp.cam
-    const dpr = canvasDpr()
+    const dpr = adaptiveDpr()
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
     const palette = state.theme === 'dark' ? DARK : LIGHT
     Object.assign(viewCamera, cam.value)
@@ -112,7 +126,9 @@ export function useDraw(vp: ViewportCore, buildOverlay: () => EditorOverlay): Pa
         shutterSeconds: e.shutter * (1 / 60) * state.speed,
         particles: on && e.particles,
         trails: on && e.trails,
-        trailSeconds: e.trailSeconds
+        trailSeconds: e.trailSeconds,
+        physical: true,
+        quality: adaptiveQuality.tier
       }
       const drawn = renderFrame(ctx, cam.value, {
         // While a problem is answered, forces, accelerations, trajectories and key moments are not drawn (26.52)

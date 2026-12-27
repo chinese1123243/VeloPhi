@@ -4,6 +4,17 @@
 .lab-shell { display: grid; grid-template-columns: minmax(0, 1fr) var(--lab-side-w, calc(300px * var(--zoom))); gap: var(--space-2); min-height: 0; height: 100%; }
 .lab-stage { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--pane); border-radius: var(--radius-panel); overflow: hidden; }
 .lab-bar { display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-bottom: 1px solid var(--separator); flex-wrap: wrap; min-height: 40px; }
+/* Phones: one scrollable row instead of three stacked ones — every control stays, the canvas gets its height back */
+@media (max-width: 760px) {
+  .lab-bar { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; padding: 4px 8px; min-height: 44px; -webkit-overflow-scrolling: touch; }
+  .lab-bar::-webkit-scrollbar { display: none; }
+  .lab-bar > * { flex: 0 0 auto; }
+  .lab-bar .grow { display: none; }
+  .lab-bar label.ctl { white-space: nowrap; }
+  .lab-bar input[type='range'] { width: 96px; }
+  .lab-side { padding: 10px 12px; }
+  .lab-kv { font-size: var(--type-body); }
+}
 .lab-bar .grow { flex: 1; }
 .lab-bar label.ctl { display: inline-flex; align-items: center; gap: 6px; font-size: var(--type-small); color: var(--text-2); }
 .lab-bar input[type='range'] { width: 120px; }

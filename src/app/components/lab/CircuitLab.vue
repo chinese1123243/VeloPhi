@@ -1120,6 +1120,14 @@ const runSlot = typeof document !== 'undefined'
 .tb { width: 32px; height: 30px; border: 0; background: transparent; border-radius: 8px; display: grid; place-items: center; cursor: pointer; color: var(--text-2); }
 .tb:hover { background: var(--fill); }
 .tb.on { background: var(--accent); color: var(--on-accent); }
+/* 26.66: on phones the circuit tools stay on one scrollable row above the canvas */
+@media (max-width: 760px) {
+  .bar { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; padding: 4px 8px; row-gap: 0; -webkit-overflow-scrolling: touch; }
+  .bar::-webkit-scrollbar { display: none; }
+  .bar > * { flex: 0 0 auto; }
+  .bar-gap { display: none; }
+  .bar > select.field { max-width: none; }
+}
 .sep { width: 1px; height: 20px; background: var(--separator); margin: 0 4px; }
 /* 26.64 (D244): the component groups — a labelled button each, its panel with the names, the recent three */
 .grp { position: relative; }

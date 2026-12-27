@@ -169,10 +169,12 @@ onBeforeUnmount(() => window.removeEventListener('pointerdown', outside))
 .dbody { flex: 1; min-height: 0; overflow: auto; padding: var(--space-1) var(--space-3) var(--space-3); }
 @media (max-width: 1080px) { .lead .lbl, .ai .lbl { display: none; } }
 
-/* Phones: the stage is the page; the inspector rises from the bottom */
+/* Phones: the stage is the page; the inspector rises from the bottom. 26.66: the floating bar is 48 px high and
+   the popovers hang right under it, wider and with a bottom-sheet feel on small screens */
 .stage-layout.phone { padding: 0; gap: 0; }
 .phone .stage { border-radius: 0; box-shadow: none; }
-.phone .drawer { position: absolute; left: 0; right: 0; bottom: 0; z-index: 30; width: auto; max-width: none; flex: none; height: 56%; border-radius: var(--radius-float) var(--radius-float) 0 0; box-shadow: var(--elev-3); }
+.phone .drawer { position: absolute; left: 0; right: 0; bottom: 0; z-index: 30; width: auto; max-width: none; flex: none; height: 56%; border-radius: 20px 20px 0 0; box-shadow: var(--elev-3); }
 @starting-style { .phone .drawer { opacity: 0; transform: translateY(24px); } }
-.phone .popover { position: fixed; left: var(--space-2); right: var(--space-2); width: auto; top: calc(var(--bar-h) + var(--control-h) + 24px); }
+.phone .sbar { left: 6px; right: 6px; top: 6px; min-height: 52px; padding: 3px 4px; gap: 0; border-radius: var(--radius-float); }
+.phone .popover { position: fixed; left: 0; right: 0; bottom: 0; top: auto; width: auto; max-height: 68vh; border-radius: var(--radius-float) var(--radius-float) 0 0; box-shadow: var(--elev-3); padding: 14px 14px calc(14px + env(safe-area-inset-bottom, 0px)); }
 </style>

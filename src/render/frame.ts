@@ -14,6 +14,8 @@ import type { Camera, DrawLayers, DrawOptions, Palette, Trajectories } from './r
 import { drawScene } from './renderer'
 import type { FrameEffects } from './effects'
 import { drawMotionBlur, drawParticles, drawTrails } from './effects'
+import { drawPhysicalOver, drawPhysicalUnder } from './physical'
+import { impactsOf } from './renderer'
 import { STROBE_DEFAULTS, drawStrobe } from './strobe'
 import type { RenderStyle } from './style'
 import type { Highlight } from '../formula/panel'
@@ -100,6 +102,23 @@ export function renderFrame(ctx: CanvasRenderingContext2D, cam: Camera, input: F
         }
       }
       if (fx.particles) layers.overBodies = c => { drawParticles(c, cam, rec, t, input.palette) }
+    }
+  }
+  // 26.66: physical presence (contact shadows, impact rings, elastic ringing, friction heat) is derived purely
+  // from recorded events and poses. It stays on even when decorative particles are turned off.
+  if (fx?.physical !== false) {
+    const impacts = impactsOf(rec)
+    const quality = fx?.quality ?? 2
+    layers ??= {}
+    const prevUnder = layers.underBodies
+    layers.underBodies = (c, poses) => {
+      drawPhysicalUnder(c, cam, rec.system, { poses, t }, input.palette, impacts, t, quality)
+      if (prevUnder) { c.globalAlpha = 1; prevUnder(c, poses) }
+    }
+    const prevOver = layers.overBodies
+    layers.overBodies = (c, poses) => {
+      if (prevOver) prevOver(c, poses)
+      drawPhysicalOver(c, cam, rec.system, { poses, t }, input.palette, impacts, t, quality)
     }
   }
   drawScene(ctx, cam, {

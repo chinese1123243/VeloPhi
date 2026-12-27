@@ -119,4 +119,16 @@ nav { overflow: auto; max-height: 60vh; padding-right: 4px; }
 .titem.on > span:first-child { color: var(--accent); font-weight: 600; }
 h3 { margin: 4px 0 4px; font-size: calc(17px * var(--zoom)); }
 .row > label { width: 150px; }
+.row > .grow { max-width: 380px; }
+/* Phones: the list sits above the chosen template; the body scrolls as one column */
+@media (max-width: 760px) {
+  .gallery { grid-template-columns: minmax(0, 1fr); gap: 10px; min-height: 0; }
+  nav { max-height: 40vh; padding-right: 0; }
+  .titem { min-height: 44px; padding: 8px 10px; border-radius: var(--radius-control); }
+  .titem > span:last-child { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  h3 { font-size: calc(18px * var(--zoom)); }
+  .row { flex-wrap: wrap; row-gap: 4px; }
+  .row > label { width: 100%; }
+  .row > .grow, .row > :deep(.field), .row > :deep(.numfield) { flex: 1 1 100%; max-width: 100%; }
+}
 </style>

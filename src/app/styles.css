@@ -36,6 +36,9 @@ body {
 .code, pre, code { font-family: var(--font-code); }
 
 button, input, select, textarea { font: inherit; color: inherit; }
+/* 26.66: touch ergonomics — no 300 ms delay, no grey flash, no accidental text selection on controls */
+button, [role='button'], .btn, .chip, .nav-item, .litem, .jump, a { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+button, .btn, .chip, .nav-item, .litem, .jump { -webkit-user-select: none; user-select: none; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--radius-row); }
 .btn:focus-visible, .field:focus-visible { border-radius: var(--radius-control); }
 
@@ -252,6 +255,12 @@ kbd { font-family: var(--font-ui); font-variant-numeric: tabular-nums; font-size
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-thumb { background: var(--fill-strong); border-radius: var(--radius-pill); border: 2px solid transparent; background-clip: padding-box; }
 ::-webkit-scrollbar-track { background: transparent; }
+/* 26.66: phones scroll without visible scrollbars (they take space and never match the system ones) */
+@media (max-width: 760px), (pointer: coarse) {
+  ::-webkit-scrollbar { width: 0; height: 0; }
+  html, body { overscroll-behavior: none; -webkit-text-size-adjust: 100%; }
+  .page, .sheet, .sbody, .page-scroll { scrollbar-width: none; }
+}
 
 /* The reading panels (the right panel, the bottom panel, anything marked .reading) are content: always solid */
 .reading { background: var(--pane); }

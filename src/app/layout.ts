@@ -15,6 +15,7 @@
 import { reactive, ref, watch } from 'vue'
 import { settings } from './settings'
 import { state } from './store'
+import { feedback } from '../platform/feedback'
 
 const mq = (q: string) => (typeof window !== 'undefined' && window.matchMedia ? window.matchMedia(q) : null)
 const narrowQ = mq('(max-width: 900px)')
@@ -36,7 +37,7 @@ export type SideTab = 'inspect' | 'analysis' | 'problem' | 'ai'
 export type SheetId = 'tools' | 'inspect' | 'analysis' | 'ai' | 'timeline'
 
 /** Heights of the phone sheets as fractions of the room between the top bar and the tab bar (D206). */
-export const SHEET_STOPS: Record<1 | 2 | 3, number> = { 1: 0.36, 2: 0.64, 3: 1 }
+export const SHEET_STOPS: Record<1 | 2 | 3, number> = { 1: 0.34, 2: 0.60, 3: 1 }
 
 interface ModeLayout { sideOpen: boolean; sideTab: SideTab; drawerOpen: boolean; tools: boolean }
 
@@ -56,10 +57,10 @@ export const STUDIO_MODES: Array<{ id: StudioMode; label: string; icon: string; 
 const KEY = 'velophi.shell.v1'
 interface Stored { mode: StudioMode; memory: Partial<Record<StudioMode, ModeLayout>>; sideWidth: number; drawerHeight: number; tools: boolean }
 function load(): Stored {
-  const d: Stored = { mode: 'build', memory: {}, sideWidth: 380, drawerHeight: 300, tools: true }
+  const d: Stored = { mode: 'build', memory: {}, sideWidth: 360, drawerHeight: 300, tools: true }
   try { const raw = localStorage.getItem(KEY); if (raw) Object.assign(d, JSON.parse(raw)) } catch { /* layout only */ }
   if (!['build', 'simulate', 'analyze'].includes(d.mode)) d.mode = 'build'
-  d.sideWidth = Math.min(720, Math.max(300, Number(d.sideWidth) || 380))
+  d.sideWidth = Math.min(720, Math.max(300, Number(d.sideWidth) || 360))
   d.drawerHeight = Math.min(700, Math.max(160, Number(d.drawerHeight) || 300))
   return d
 }
@@ -166,6 +167,7 @@ export function setCopilotOpen(open: boolean) {
 
 /** Phone: open a sheet (a second tap on its tab closes it). */
 export function openSheet(s: SheetId) {
+  feedback.fire('tick', 0.35)
   if (shell.sheet === s) { shell.sheet = null; return }
   shell.sheet = s
   if (s === 'ai') state.showCopilot = true

@@ -305,12 +305,15 @@ const title = computed(() => pageTitle(resolvePage(state.page).page))
 /* Narrow windows: labels give way first, then the solver badge */
 @media (max-width: 1360px) { .doc { max-width: 190px; } }
 @media (max-width: 1080px) { .lib .lbl { display: none; } .view-btn { padding: 0 8px; } }
-/* 26.60 (D206): phones — navigation, the document menu and undo */
-.ctxbar.phone { gap: 2px; padding: 0 4px; }
-.ctxbar.phone .doc-anchor { flex: 1 1 auto; position: static; }
-.ctxbar.phone .doc { max-width: 100%; font-size: var(--type-body); }
+/* 26.60 (D206): phones — navigation, the document menu and undo; 26.66: tighter row, the name gets the room */
+.ctxbar.phone { gap: 0; padding: 0 2px; }
+.ctxbar.phone .doc-anchor { flex: 1 1 auto; position: static; min-width: 0; }
+.ctxbar.phone .doc { max-width: 100%; font-size: var(--type-body); padding: 0 6px; gap: 6px; }
+.ctxbar.phone .doc-text { font-weight: var(--weight-strong); }
+.ctxbar.phone .group-btns { margin-left: 0; gap: 0; }
 .ctxbar.phone .spacer { display: none; }
-.ctxbar.phone .ptitle { flex: 1 1 auto; }
+.ctxbar.phone .ptitle { flex: 1 1 auto; padding: 0 4px; }
+.ctxbar.phone .ptitle .pico { width: 24px; height: 24px; }
 .ctxbar.phone .doc-menu { position: fixed; left: 6px; right: 6px; top: calc(var(--bar-h) + 4px); max-height: calc(100dvh - 150px); overflow: auto; }
 .ctxbar.phone .doc-menu button { min-height: 42px; }
 </style>

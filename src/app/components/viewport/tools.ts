@@ -17,6 +17,7 @@ import { anchorFor, createCentral, createConnector, createForce, createPin, hitT
 import { combineBodies, cutBodies } from '../../editor/shapeOps'
 import { editor, clearDrafts, notify } from '../../editor/editorState'
 import { viewStatus } from '../../viewStatus'
+import { feedback } from '../../../platform/feedback'
 import type { Pt } from '../../editor/geometry'
 import { bodyCenter, pulleyWorld } from '../../editor/geometry'
 import { snapOn, snapPoint, snapStep } from '../../editor/snap'
@@ -321,6 +322,7 @@ export function useTools(vp: ViewportCore, painter: Painter, camera: CameraContr
           if (def) {
             const r = snapBodyMove(state.scene, def.id, { x: tot.x - d.applied.x, y: tot.y - d.applied.y }, ppm, d.mem, { grid: s, objects: settings.editor.objectSnap })
             want = { x: tot.x + r.delta.x, y: tot.y + r.delta.y }
+            if (r.contacts.length) feedback.fire('snap', 0.35)
             vp.snapGuides.value = contactGuides(r.contacts)
           }
         } else if (!s && !e.altKey && settings.editor.objectSnap && d.sel?.kind === 'pulley') {
@@ -333,6 +335,8 @@ export function useTools(vp: ViewportCore, painter: Painter, camera: CameraContr
             want = { x: tot.x + q.x - at.x, y: tot.y + q.y - at.y }
           }
         }
+        // Fine-grained touch texture while dragging; the snap fire above stays distinct and stronger
+        if (dist > 8) feedback.fire('tick', Math.min(0.35, dist / 220))
         moveObject(state.scene, d.sel, want.x - d.applied.x, want.y - d.applied.y)
         d.applied = want
         vp.snapMark.value = s ? { x: d.start.x + want.x, y: d.start.y + want.y } : null

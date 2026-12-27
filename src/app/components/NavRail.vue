@@ -20,13 +20,14 @@ import AppLogo from './AppLogo.vue'
 import Wordmark from './Wordmark.vue'
 import Icon from './Icon.vue'
 import { offered, openGuide } from '../onboarding/engine'
+import { feedback } from '../../platform/feedback'
 
 const props = withDefaults(defineProps<{ drawer?: boolean }>(), { drawer: false })
 const emit = defineEmits<{ (e: 'close'): void }>()
 
 const PAGES = computed(() => panels().map(p => ({ id: p.page, label: p.label, icon: p.icon, tone: p.tone, line: p.line, tip: `${p.line}${paren(`Alt+${p.digit}`)}` })))
 
-function go(p: ShownPage) { state.page = p; emit('close') }
+function go(p: ShownPage) { feedback.fire('tick', 0.4); state.page = p; emit('close') }
 function search() { state.showPalette = true; emit('close') }
 
 const help = ref(false)
@@ -98,14 +99,19 @@ function act(fn: () => void) { help.value = false; fn(); emit('close') }
 @media (max-height: 620px) { .rail:not(.drawer) .lbl { display: none; } .rail:not(.drawer) .item { min-height: 36px; } }
 
 /* Phone: the same list as a drawer over the page (a floating layer: it takes the glass material) */
-.rail.drawer { position: fixed; inset: 0 auto 0 0; width: min(86vw, 330px); flex-basis: auto; padding: 10px 10px calc(12px + env(safe-area-inset-bottom, 0px)); z-index: 9100; overflow: auto; border-right: 0; background: var(--glass-fill); -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter); box-shadow: var(--elev-float), 0 0 0 1px var(--glass-edge); transition: transform var(--dur-enter) var(--ease-out), opacity var(--dur-enter) var(--ease-out); }
+.rail.drawer { position: fixed; inset: 0 auto 0 0; width: min(84vw, 304px); flex-basis: auto; padding: 10px 8px calc(10px + env(safe-area-inset-bottom, 0px)); z-index: 9100; overflow: auto; border-right: 0; background: var(--glass-fill); -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter); box-shadow: var(--elev-float), 0 0 0 1px var(--glass-edge); transition: transform var(--dur-enter) var(--ease-out), opacity var(--dur-enter) var(--ease-out); }
 @starting-style { .rail.drawer { transform: translateX(-24px); opacity: 0; } }
-.brand { display: flex; align-items: center; gap: 8px; padding: 2px 2px 6px 6px; }
-.drawer .item { flex-direction: row; align-items: center; justify-content: flex-start; gap: 10px; padding: 6px 10px; min-height: 52px; text-align: left; }
+.brand { display: flex; align-items: center; gap: 8px; padding: 2px 2px 8px 8px; }
+/* 26.66: the drawer is a list of names, not sentences — descriptions were cut off at every width */
+.drawer .item { flex-direction: row; align-items: center; justify-content: flex-start; gap: 12px; padding: 4px 12px; min-height: 50px; text-align: left; border-radius: var(--radius-control); }
+.drawer .item.on { font-weight: var(--weight-strong); }
 .drawer .item.on::before { left: 0; }
-.drawer .ico { width: 28px; flex: 0 0 auto; }
-.drawer .lbl { font-size: var(--type-body); flex: 0 0 auto; min-width: 5em; }
-.drawer .line { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); }
+.drawer .ico { width: 24px; flex: 0 0 auto; }
+.drawer .lbl { font-size: var(--type-subtitle); flex: 1 1 auto; min-width: 0; text-align: left; }
+.drawer .line { display: none; }
+.drawer .items { gap: 1px; }
+.drawer .items.foot { border-top: 1px solid var(--separator); padding-top: 8px; margin-top: 2px; }
+.drawer .items.foot .item { min-height: var(--touch-min); }
 /* Glass never contains glass: the menu inside the drawer is solid */
 .drawer .help-menu { left: 8px; right: 8px; bottom: calc(100% + 4px); background: var(--pane); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: var(--elev-3); }
 </style>

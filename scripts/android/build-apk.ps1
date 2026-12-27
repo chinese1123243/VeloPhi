@@ -136,6 +136,13 @@ if ($m -notmatch 'RecoverActivity') {
 Copy-Item -Recurse -Force (Join-Path $Repo 'src-tauri\mobile\android\res\*') $res
 $m = [IO.File]::ReadAllText($Manifest)
 $upd = @()
+# 26.66: graded vibration for physical/chemical events (MainActivity.Bridge.haptic)
+if ($m -notmatch 'android.permission.VIBRATE') {
+  $k = $m.IndexOf('    <application')
+  if ($k -lt 0) { throw "unexpected layout of $Manifest; add the VIBRATE permission by hand" }
+  $m = $m.Substring(0, $k) + '    <uses-permission android:name="android.permission.VIBRATE" />' + "`n" + $m.Substring($k)
+  $upd += 'VIBRATE'
+}
 if ($m -notmatch 'REQUEST_INSTALL_PACKAGES') {
   $k = $m.IndexOf('    <application')
   if ($k -lt 0) { throw "unexpected layout of $Manifest; add the REQUEST_INSTALL_PACKAGES permission by hand" }

@@ -39,7 +39,11 @@ import { Effects, Phenomena, benchExtent, bottomOf, drawBench, layoutBench, mout
 import type { Placed, PourView, View, Zone } from '../../../render/chem/scene'
 import { handlesOf } from '../../../render/chem/rigdraw'
 import { levelOf } from '../../../chem/apparatus'
+import { applyOptics } from '../../../render/optics'
+import { Continuum } from '../../../chem/continuum'
 import { DropMeter, PourMeter, SOLID_RATE, TIP_S, addAmount, inMouthZone, mouthZone, pourAmount } from '../../../chem/pouring'
+import { feedback } from '../../../platform/feedback'
+import { deviceTilt } from '../../../platform/tilt'
 import { RIG, bottleShapeKind, fixtureBox, isBurner, spotsFor } from '../../../chem/rig'
 import { chemColour, chemEquilibrium, chemSpecies } from '../../../engine/chem'
 import { reagentName, reagentOf } from '../../../chem/catalog'
@@ -57,6 +61,7 @@ const pageActive = usePageActive()
 const fxs = new Effects()
 /** The particles of the phenomena the core reports (D297 item 2). */
 const phen = new Phenomena()
+const continuum = new Continuum()
 
 /** The view: bench x at the middle of the canvas, pixels per cm, and a vertical shift (cm). */
 const cam = reactive({ x: 0, y: 0, ppc: 14, manual: false })
@@ -96,18 +101,21 @@ const fixtures = computed<Fixture[]>(() => { void bench.revision.value; return b
 
 /** The bench top sits low in the stage: most of the room is above it, where things stand. */
 const BENCH_AT = 0.84
-const view = computed<View>(() => ({ ox: size.w / 2 - cam.x * cam.ppc, oy: Math.round(size.h * BENCH_AT) + cam.y * cam.ppc, ppc: cam.ppc }))
+/** 26.66: a phone held upright puts the bench line at ~two thirds and enlarges the glassware — the upper room is
+    no longer empty wall and the reflections below have space to fall. Landscape and desktop keep the 0.84 line. */
+const benchAt = () => (size.w < 600 && size.h > size.w ? 0.64 : BENCH_AT)
+const view = computed<View>(() => ({ ox: size.w / 2 - cam.x * cam.ppc, oy: Math.round(size.h * benchAt()) + cam.y * cam.ppc, ppc: cam.ppc }))
 
 /** Show everything on the bench, as large as it fits (a single beaker is not blown up beyond a calm size). */
 function fit() {
   if (!size.w || !size.h) return
   const e = benchExtent(placed.value, fixtures.value)
-  const room = size.h * BENCH_AT - 56
+  const room = size.h * benchAt() - 56
   // on a narrow screen the glass is kept large enough to work with (about three fifths of the height): the bench is
-  // panned instead
+  // panned instead. 26.66: upright phones may go up to 22 px/cm, so a 10 cm beaker is ~220 px tall.
   const narrow = size.w < 600
   cam.ppc = narrow
-    ? Math.max(9, Math.min(16, (room / Math.max(16, e.y1)) * 0.6))
+    ? Math.max(9, Math.min(22, (room / Math.max(16, e.y1)) * 0.6))
     : Math.max(5, Math.min(24, (size.w - 40) / Math.max(24, e.x1 - e.x0), room / Math.max(16, e.y1)))
   const wide = (e.x1 - e.x0) * cam.ppc > size.w - 40
   // what does not fit: the left end shows (the first thing put down), the rest is reached by panning
@@ -118,6 +126,10 @@ function fit() {
 
 /** A press of a loaded dropper over a vessel: the drops it lets fall while held (one action when let go). */
 let handDrops: { to: string; meter: DropMeter } | null = null
+let lastHandDrops = 0
+/** Smoothed velocity of the carried object: gives a dragged vessel weight and slosh without delaying its drop target. */
+let dragSpring = { vx: 0, vy: 0 }
+let dragPrev = { x: 0, y: 0 }
 
 /** The tool in the hand as the scene draws it: at the pointer, or at the mouth of the vessel under it. */
 function handView(list: Placed[]) {
@@ -135,7 +147,7 @@ const moving = () => {
   if (!pageActive.value || sysEnv.hidden) return false
   if (dragging.value || benchUi.carry?.dragging || hand.tool) return true
   if (calm()) return false
-  if (fxs.busy() || phen.busy() || bench.effectsBusy() || (bench.running.value && bench.activity.size > 0)) return true
+  if (fxs.busy() || phen.busy() || continuum.busy() || bench.effectsBusy() || (bench.running.value && bench.activity.size > 0)) return true
   for (const v of bench.vessels.value) if (v.heater > 0 || v.ignited) return true
   for (const f of fixtures.value) if (isBurner(f.kind) && f.lit) return true
   if (Object.keys(benchUi.flames).length) return true
@@ -184,15 +196,33 @@ const { canvas, wrap, redraw, at } = useLabCanvas(() => pageActive.value, (ctx, 
   if (w !== size.w || h !== size.h) { size.w = w; size.h = h; if (!cam.manual) fit() }
   const s = bench.state.value
   const P = chemPalette()
-  ctx.fillStyle = P.bg
-  ctx.fillRect(0, 0, w, h)
+  // useLabCanvas already cleared the canvas with the theme background (P.bg).
   if (!s) return
   const t0 = performance.now()
   const still = calm()
   fxs.step(still ? 0 : dt)
   phen.step(still ? 0 : dt)
-  const { list, rig } = carriedScene()
   const d = dragging.value
+  if (d?.moved) {
+    // A low-pass velocity filter carries momentum from the finger into the liquid without delaying the drop target
+    const rawVx = dt > 0.001 ? (d.dx - dragPrev.x) / dt : 0
+    const rawVy = dt > 0.001 ? (d.dy - dragPrev.y) / dt : 0
+    const blend = Math.min(1, dt * 14)
+    dragSpring.vx += (rawVx - dragSpring.vx) * blend
+    dragSpring.vy += (rawVy - dragSpring.vy) * blend
+    dragPrev = { x: d.dx, y: d.dy }
+    const speed = Math.hypot(dragSpring.vx, dragSpring.vy)
+    if (!still && speed > 0.6) feedback.startAmbient('friction', Math.min(0.45, speed / 10))
+    else feedback.stopAmbient('friction')
+    if (!still && speed > 4) feedback.fire('tick', Math.min(0.5, speed / 14))
+  } else {
+    dragSpring.vx = 0; dragSpring.vy = 0
+    dragPrev = { x: 0, y: 0 }
+    feedback.stopAmbient('friction')
+  }
+  const tilt = settings.effects.tilt && !still ? deviceTilt.read() : { gamma: 0, beta: 0 }
+  const dragMotion = Math.min(1, Math.hypot(dragSpring.vx, dragSpring.vy) / 6)
+  const { list, rig } = carriedScene()
   placedNow = list
   fxs.keep(new Set(list.map(p => p.id)))
   phen.keep(new Set(list.map(p => p.id)))
@@ -217,19 +247,30 @@ const { canvas, wrap, redraw, at } = useLabCanvas(() => pageActive.value, (ctx, 
       }
     } else pourLabel.value = null
   }
+  continuum.update(s, bench.activity, still ? 0 : dt, still, pour?.to)
+  // Continuous audible feedback while a liquid pours or boils (not on calm snapshots)
+  const boiling = !still && [...bench.activity.values()].some(a => a.boil > 0)
+  if (boiling) feedback.startAmbient('boil', 0.65)
+  else feedback.stopAmbient('boil')
+  if (pour && !still) feedback.startAmbient('pour', 0.7)
+  else feedback.stopAmbient('pour')
   zones = drawBench(ctx, P, view.value, {
     state: s, placed: list, selected: bench.selected.value, target: d?.over ?? hover.value, activity: bench.activity, name: bench.vesselName, solid: solidInfo, layers: () => null, gasAt, flameOf: id => benchUi.flames[id]?.colour ?? null,
+    continuum,
     litmus: st => (st === 'red' ? tl('变红') : st === 'blue' ? tl('变蓝') : tl('不变色')), dt: still ? 0 : dt, calm: still, line: settings.projector ? 1.4 : 1, width: w, height: h, pour,
     effectsOf: v => bench.effectsOf(v).map(e => ({ key: e.key, strength: e.strength, age: nowS - e.since, life: e.until - e.since, colour: e.colour, flame: e.flame, reactant: e.reactant, product: e.product })), phen,
     fixtures: rig, selectedFixture: bench.selectedFixture.value, spot: d?.what === 'vessel' && !d.pourTo && !d.over ? d.spot : null, bottleLook,
     dropper: d?.bottle?.unit === 'drop' ? { bottle: d.id, at: d.pourTo ? null : dropperAt(d) } : null,
-    hand: handView(list), stirring, tubed: bench.tubed()
+    hand: handView(list), stirring, tubed: bench.tubed(), tilt, dragMotion
   }, fxs)
+  if (settings.effects.realistic) { try { applyOptics(ctx, w, h, { dark: P.dark }) } catch { /* optics is optional */ } }
   if (handDrops) {
     const n = handDrops.meter.step(handDrops.to, dt)
+    if (n > lastHandDrops) feedback.fire('drop', 0.5)
+    lastHandDrops = n
     const to = list.find(p => p.id === handDrops!.to)
     if (to) pourLabel.value = { text: n <= 1 ? tl('1 滴') : tl('{0} 滴', [n]), left: `${view.value.ox + (to.x + 2.2) * view.value.ppc}px`, top: `${view.value.oy - (to.mouth + 7.5) * view.value.ppc}px` }
-  }
+  } else lastHandDrops = 0
   const ms = performance.now() - t0
   stats.frames++; stats.totalMs += ms; stats.maxMs = Math.max(stats.maxMs, ms)
 }, moving)
@@ -238,6 +279,7 @@ watch(() => [bench.revision.value, bench.selected.value, bench.selectedFixture.v
 // what stands on the bench changed: show all of it again, unless the user chose a view
 watch(() => bench.vessels.value.length + fixtures.value.length * 1000, (_n, old) => { if (!cam.manual || !old) fit(); redraw() })
 watch(() => benchUi.transfer.n, () => {
+  feedback.fire('pour', 0.6)
   const t = benchUi.transfer
   const to = placed.value.find(p => p.id === t.to)
   if (!to || to.flip) return
@@ -421,6 +463,7 @@ function onMove(e: PointerEvent) {
   if (d.what !== 'vessel') { redraw(); return }
   const p = toBench(px, py)
   const others = placed.value.filter(q => q.id !== d.id)
+  const hadPour = d.pourTo, hadSpot = d.spot
   // over a mouth: pour there (the source tips at it); over a vessel's body: drop on it; else: the place it would take
   const mouth = d.meter ? pourTargetAt(others, p.x, p.y) : null
   const src = placed.value.find(q => q.id === d.id)
@@ -429,6 +472,7 @@ function onMove(e: PointerEvent) {
   const over = mouth ?? vesselAt(others, p.x, p.y, 0.2)
   d.over = over && over.e.above !== d.id ? over.id : null
   d.spot = d.over ? null : bench.spotFor(d.id, d.x0 + d.dx, d.y0 + d.dy)
+  if ((!hadPour && d.pourTo) || (!hadSpot && d.spot)) feedback.fire('snap', 0.45)
   if (!d.pourTo) pourLabel.value = null
   redraw()
 }
@@ -437,6 +481,7 @@ function onMove(e: PointerEvent) {
 function bottleOver(d: Drag, p: { x: number; y: number }) {
   const f = bench.fixtureOf(d.id)
   const b = d.bottle!
+  const hadPour = d.pourTo
   const mouth = pourTargetAt(placed.value, p.x, p.y)
   if (mouth && f && f.style !== 'dropper' && !f.open) {
     if (!b.warned) { ruleNote(tl('规则：先取下瓶塞，倒放在桌面上')); b.warned = true }
@@ -447,6 +492,7 @@ function bottleOver(d: Drag, p: { x: number; y: number }) {
     if (mouth && f) d.fromLeft = f.x <= mouth.x
   }
   d.over = d.pourTo
+  if (!hadPour && d.pourTo) feedback.fire('snap', 0.45)
   if (!d.pourTo) pourLabel.value = null
 }
 
@@ -602,7 +648,7 @@ function onWheel(e: WheelEvent) {
   cam.ppc = Math.max(4, Math.min(48, cam.ppc * Math.exp(-e.deltaY * 0.0015)))
   // keep the point under the pointer where it is
   cam.x = before.x - (px - size.w / 2) / cam.ppc
-  cam.y = (py - Math.round(size.h * BENCH_AT)) / cam.ppc + before.y
+  cam.y = (py - Math.round(size.h * benchAt())) / cam.ppc + before.y
   cam.manual = true
 }
 
@@ -697,7 +743,9 @@ function onKey(e: KeyboardEvent) {
 const clock = ref(0)
 let timer = 0
 onMounted(() => { timer = window.setInterval(() => { if (bench.phenomena.value.length || benchUi.rule) clock.value++ }, 400) })
-onBeforeUnmount(() => window.clearInterval(timer))
+// Only register the accelerometer while the bench page is active and tilt sensing is on
+watch(() => settings.effects.tilt && pageActive.value, on => { if (on) deviceTilt.start(); else deviceTilt.stop() }, { immediate: true })
+onBeforeUnmount(() => { window.clearInterval(timer); deviceTilt.stop(); feedback.stopAllAmbient() })
 
 const anchor = (p: Placed) => ({ x: view.value.ox + p.x * view.value.ppc, top: view.value.oy - p.top * view.value.ppc, half: (p.right - p.x) * view.value.ppc })
 

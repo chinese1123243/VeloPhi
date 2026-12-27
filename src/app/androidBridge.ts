@@ -6,7 +6,15 @@
  */
 export type Orientation = 'auto' | 'portrait' | 'landscape'
 
-interface Bridge { setOrientation(mode: string): void; orientation(): string; lastIssue?(): string }
+interface Bridge {
+  setOrientation(mode: string): void
+  orientation(): string
+  lastIssue?(): string
+  haptic?(ms: number, amplitude: number): void
+  hapticPattern?(timings: number[], amplitudes: number[]): void
+  enableTilt?(enabled: boolean): void
+  tilt?(): string
+}
 
 function bridge(): Bridge | null {
   const b = (typeof window !== 'undefined' ? (window as unknown as { VeloPhiAndroid?: Bridge }).VeloPhiAndroid : undefined) ?? null
@@ -26,6 +34,24 @@ export function setOrientationMode(mode: Orientation): boolean {
   const b = bridge()
   if (!b) return false
   try { b.setOrientation(mode); return true } catch { return false }
+}
+
+/** Enable or disable the native accelerometer stream (false when there is no Android bridge). */
+export function setTiltEnabled(enabled: boolean): boolean {
+  const b = bridge()
+  if (!b || typeof b.enableTilt !== 'function') return false
+  try { b.enableTilt(enabled); return true } catch { return false }
+}
+
+/** Current device tilt in degrees [gamma (left/right), beta (front/back)], or null when unavailable. */
+export function nativeTilt(): [number, number] | null {
+  const b = bridge()
+  if (!b || typeof b.tilt !== 'function') return null
+  try {
+    const parts = b.tilt().split(',')
+    const g = Number(parts[0]), a = Number(parts[1])
+    return Number.isFinite(g) && Number.isFinite(a) ? [g, a] : null
+  } catch { return null }
 }
 
 /** The orientation the screen has now. */

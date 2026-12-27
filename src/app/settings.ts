@@ -13,7 +13,7 @@ import { defaultChoice, displayLabel, formatQuantity, formatQuantityKind, format
 import type { Curriculum } from '../formula/levels'
 import { locale } from '../i18n/locale'
 import { shownTime } from '../units/clock'
-import { defaultMemoryMB } from '../platform/device'
+import { coarsePointer, defaultMemoryMB } from '../platform/device'
 
 /** Theme choice; 'system' follows the OS appearance. */
 export type ThemeMode = 'system' | 'light' | 'dark'
@@ -71,6 +71,14 @@ export interface EffectSettings {
   trails: boolean
   /** Length of the fading trail (s of simulated time). */
   trailSeconds: number
+  /** Graded vibration on physical and chemical events (on by default on touch devices). */
+  haptics: boolean
+  /** Short synthesised sounds for physical and chemical events (on by default on touch devices). */
+  sound: boolean
+  /** Use the device's tilt sensor to tip glassware and nudge the scene (touch devices). */
+  tilt: boolean
+  /** Lit, shaded, material-rendered glassware and bodies instead of flat textbook line art. */
+  realistic: boolean
   /** Follow the OS "reduce motion" setting. */
   respectReducedMotion: boolean
   /** 26.59 (D159): solid surfaces instead of glass; 'system' follows prefers-reduced-transparency. */
@@ -295,7 +303,7 @@ function defaults(): AppSettings {
     decimalSeparator: 'auto',
     display: { velocity: true, acceleration: false, forces: true, forcesAll: false, trajectory: true, labels: true, grid: true, axes: true, names: true, strobe: false, strobeInterval: 0.1, strobeCount: 10, strobeOpacity: 0.55, strobeLabels: false, fields: true, fieldLines: false, equipotentials: false, contactPoints: false, manyBody: true },
     defaultGravity: 9.8,
-    effects: { quality: 'standard', tier: 'tinted', motionBlur: true, shutter: 0.5, particles: true, trails: false, trailSeconds: 0.6, respectReducedMotion: true, reduceTransparency: 'system' },
+    effects: { quality: 'standard', tier: 'tinted', motionBlur: true, shutter: 0.5, particles: true, trails: false, trailSeconds: 0.6, haptics: coarsePointer(), sound: coarsePointer(), tilt: coarsePointer(), realistic: true, respectReducedMotion: true, reduceTransparency: 'system' },
     editor: { snap: false, objectSnap: true, snapStep: 0, angleSnap: 0 },
     knowledge: { curriculum: 'auto', level: 2 },
     sim: { worker: true, progressive: true, budgetSeconds: 60, lookAheadSeconds: 20, memoryMB: defaultMemoryMB(), engine: 'auto' },
@@ -457,7 +465,8 @@ export function effectiveEffects(): EffectSettings {
     ...e,
     motionBlur: !off && !calm && e.motionBlur,
     particles: !off && !calm && e.particles,
-    trails: !off && e.trails
+    trails: !off && e.trails,
+    realistic: !off && e.realistic
   }
 }
 

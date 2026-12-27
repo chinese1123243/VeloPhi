@@ -28,6 +28,18 @@ import { setCanvasLanguage, useSystemFonts } from '../render/style'
 import { installUiTestHooks } from './uitest'
 import { installTooltips } from './tooltip'
 import { initialPage } from './panels'
+import { feedback } from '../platform/feedback'
+
+// 26.66: mobile browsers only allow WebAudio after a user gesture; unlock it on the first touch or key.
+function unlockFeedback() {
+  feedback.unlock()
+  window.removeEventListener('pointerdown', unlockFeedback)
+  window.removeEventListener('keydown', unlockFeedback)
+}
+window.addEventListener('pointerdown', unlockFeedback, { passive: true })
+window.addEventListener('keydown', unlockFeedback, { passive: true })
+// A hidden tab must never leave a continuous sound bed running
+document.addEventListener('visibilitychange', () => { if (document.hidden) feedback.stopAllAmbient() })
 
 // 26.60 r2: Android uses the system's fonts (the diagnosis switch "appfont" keeps the bundled ones)
 if (isAndroid() && !((window as unknown as { __velophiCompat?: string }).__velophiCompat ?? '').split(',').includes('appfont')) {

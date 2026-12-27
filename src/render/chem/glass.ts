@@ -10,6 +10,7 @@
 import type { VesselShape, VesselData } from '../../chem/apparatus'
 import { graduations, levelOf, radiusAt } from '../../chem/apparatus'
 import type { ChemPalette } from './palette'
+import { realisticOn, canGradient, glassFill } from './realistic'
 
 export interface Frame { cx: number; base: number; ppc: number; flip?: boolean }
 
@@ -21,7 +22,7 @@ export const fy = (f: Frame, h: number) => (f.flip ? f.base + h * f.ppc : f.base
 
 /** Wall thickness of a vessel in cm of its own scale. */
 export function wallOf(shape: VesselShape, v: VesselData | undefined): number {
-  return v?.draw.wall === 'thick' ? Math.max(0.45, shape.rMax * 0.16) : Math.min(0.22, Math.max(0.1, shape.rMax * 0.05))
+  return v?.draw.wall === 'thick' ? Math.max(0.5, shape.rMax * 0.18) : Math.min(0.3, Math.max(0.14, shape.rMax * 0.072))
 }
 
 /** Distance between the axes of a U-tube's arms, cm. */
@@ -114,6 +115,7 @@ export function drawGlass(ctx: CanvasRenderingContext2D, P: ChemPalette, shape: 
   }
   const inner = profile(shape)
   const outer = offset(inner, t)
+  const topIn = inner[inner.length - 1], topOut = outer[outer.length - 1]
   // body: between the wall lines
   ctx.beginPath()
   trace(ctx, f, outer, -1, 'top', true)
@@ -121,7 +123,8 @@ export function drawGlass(ctx: CanvasRenderingContext2D, P: ChemPalette, shape: 
   trace(ctx, f, inner, 1, 'top', false)
   trace(ctx, f, inner, -1, 'bottom', false)
   ctx.closePath()
-  ctx.fillStyle = body
+  const real = realisticOn() && !draw.opaque && canGradient(ctx)
+  ctx.fillStyle = (real ? glassFill(ctx, P, fx(f, -topOut[1]), fx(f, topOut[1])) : null) ?? body
   ctx.fill()
   // inner wall: a hairline; outer wall: the stroke of the system, with the rim
   ctx.beginPath()
@@ -130,7 +133,6 @@ export function drawGlass(ctx: CanvasRenderingContext2D, P: ChemPalette, shape: 
   ctx.strokeStyle = P.tick
   ctx.lineWidth = Math.max(0.75, line * 0.6)
   ctx.stroke()
-  const topIn = inner[inner.length - 1], topOut = outer[outer.length - 1]
   ctx.beginPath()
   ctx.moveTo(fx(f, -topIn[1]), fy(f, topIn[0]))
   if (draw.spout) {
@@ -144,21 +146,85 @@ export function drawGlass(ctx: CanvasRenderingContext2D, P: ChemPalette, shape: 
   ctx.strokeStyle = edge
   ctx.lineWidth = line
   ctx.stroke()
-  // the one highlight: a soft stroke inside the left wall
+  // Open mouth of a cylindrical vessel seen slightly from above: a bright front lip, the far lip
+  // showing faintly through the glass and a specular glint on the lit side. This one ellipse turns
+  // an outline into a vessel you could pour into.
+  if (real && !draw.lid && !f.flip && shape.top > shape.h[0] + 0.35) {
+    const ry = Math.max(1.2, Math.min(topOut[1] * f.ppc * 0.18, 0.42 * f.ppc))
+    const yTopIn = fy(f, topIn[0]), yTopOut = fy(f, topOut[0])
+    ctx.save()
+    // far lip, seen through the glass
+    ctx.beginPath()
+    ctx.ellipse(f.cx, yTopIn, Math.max(1, topIn[1] * f.ppc), ry, 0, Math.PI, Math.PI * 2)
+    ctx.strokeStyle = P.tick
+    ctx.lineWidth = Math.max(0.75, line * 0.7)
+    ctx.globalAlpha = 0.9
+    ctx.stroke()
+    // near lip
+    ctx.beginPath()
+    ctx.ellipse(f.cx, yTopOut, Math.max(1, topOut[1] * f.ppc), ry, 0, 0, Math.PI)
+    ctx.strokeStyle = edge
+    ctx.lineWidth = line
+    ctx.globalAlpha = 1
+    ctx.stroke()
+    // specular glint on the lit part of the rim
+    ctx.beginPath()
+    ctx.ellipse(f.cx, yTopOut, Math.max(1, topOut[1] * f.ppc), ry, 0, Math.PI * 0.58, Math.PI * 0.94)
+    ctx.strokeStyle = P.glassLight
+    ctx.lineWidth = Math.max(1.2, line * 1.15)
+    ctx.stroke()
+    // subtle sheen across the opening (light catching the inner wall)
+    const g = ctx.createLinearGradient(f.cx - topIn[1] * f.ppc, 0, f.cx + topIn[1] * f.ppc, 0)
+    if (g) {
+      g.addColorStop(0, P.dark ? 'rgba(200,225,255,0.10)' : 'rgba(255,255,255,0.30)')
+      g.addColorStop(0.5, 'rgba(255,255,255,0)')
+      g.addColorStop(1, P.dark ? 'rgba(200,225,255,0.06)' : 'rgba(255,255,255,0.16)')
+      ctx.globalAlpha = 0.55
+      ctx.fillStyle = g
+      ctx.beginPath()
+      ctx.ellipse(f.cx, (yTopIn + yTopOut) / 2, Math.max(1, topIn[1] * f.ppc), ry, 0, 0, Math.PI * 2)
+      ctx.fill()
+    }
+    ctx.restore()
+  }
+  // Glass highlights: a broad soft band on the lit left wall, a crisp specular streak,
+  // and a fainter Fresnel glint on the right wall.
   if (!draw.opaque) {
     const inset = Math.max(3 / f.ppc, shape.rMax * 0.16)
-    ctx.beginPath()
-    let started = false
-    for (let i = 0; i <= 12; i++) {
-      const h = shape.h[0] + (shape.top - shape.h[0]) * (0.24 + (0.4 * i) / 12)
-      const r = radiusAt(shape, h) - inset
-      if (r <= 0.05) { started = false; continue }
-      const x = fx(f, -r), y = fy(f, h)
-      if (!started) { ctx.moveTo(x, y); started = true } else ctx.lineTo(x, y)
+    const band = (side: 1 | -1, fraction: number, width: number, alpha: number) => {
+      ctx.save()
+      ctx.globalAlpha = alpha
+      ctx.beginPath()
+      let started = false
+      for (let i = 0; i <= 14; i++) {
+        const h = shape.h[0] + (shape.top - shape.h[0]) * (0.14 + (0.72 * i) / 14)
+        const r = radiusAt(shape, h) - inset
+        if (r <= 0.05) { started = false; continue }
+        const x = fx(f, side * r * fraction), y = fy(f, h)
+        if (!started) { ctx.moveTo(x, y); started = true } else ctx.lineTo(x, y)
+      }
+      ctx.strokeStyle = P.glassLight
+      ctx.lineWidth = width
+      ctx.lineCap = 'round'
+      ctx.stroke()
+      ctx.restore()
     }
-    ctx.strokeStyle = P.glassLight
-    ctx.lineWidth = Math.max(1.5, Math.min(3, shape.rMax * f.ppc * 0.06))
-    ctx.stroke()
+    const scale = shape.rMax * f.ppc
+    band(-1, 1, real ? Math.max(2.5, Math.min(8, scale * 0.12)) : Math.max(2, Math.min(5, scale * 0.09)), real ? 0.86 : 0.7)
+    if (real) {
+      band(-1, 0.78, Math.max(1, Math.min(2.2, scale * 0.035)), 0.55)
+      band(1, 0.94, Math.max(1, Math.min(2.4, scale * 0.04)), 0.42)
+      // Thick glass base: a refracted bright pool at the bottom of the vessel
+      const yb = fy(f, shape.h[0] + Math.min(0.22, shape.top * 0.04))
+      const g = ctx.createLinearGradient(fx(f, -shape.r[0]), yb, fx(f, shape.r[0]), yb)
+      g.addColorStop(0, 'rgba(255,255,255,0.02)')
+      g.addColorStop(0.35, P.dark ? 'rgba(200,225,255,0.22)' : 'rgba(255,255,255,0.55)')
+      g.addColorStop(1, 'rgba(255,255,255,0.04)')
+      ctx.fillStyle = g
+      ctx.beginPath()
+      ctx.ellipse(f.cx, yb, Math.max(2, shape.r[0] * f.ppc * 0.95), Math.max(1, 0.12 * f.ppc), 0, 0, Math.PI * 2)
+      ctx.fill()
+    }
   }
   ctx.strokeStyle = edge
   ctx.lineWidth = line

@@ -20,6 +20,7 @@ import { emittersOf, posesAt } from '../engine/views'
 import type { Camera, Palette } from './renderer'
 import { bodyPath } from './renderer'
 import { lw } from './style'
+import { adaptiveQuality } from '../platform/adaptiveQuality'
 
 /** Which visual effects are on, with their time windows. */
 export interface FrameEffects {
@@ -30,6 +31,10 @@ export interface FrameEffects {
   trails: boolean
   /** Length of the trails (s of simulated time). */
   trailSeconds: number
+  /** 26.66: contact shadows, impact response and friction presence (on by default). */
+  physical?: boolean
+  /** Current adaptive quality tier (2 = full detail, 0 = low-end phone). */
+  quality?: 0 | 1 | 2
 }
 
 /** Upper bound of particles drawn in one frame. */
@@ -217,6 +222,8 @@ const P0 = { x: 0, y: 0 }, P1 = { x: 0, y: 0 }
  * t and the recording, so any time can be drawn in any order.
  */
 export function drawParticles(ctx: CanvasRenderingContext2D, cam: Camera, rec: Recording, t: number, P: Palette, limit = MAX_PARTICLES): number {
+  // On a phone under load, fewer decorative particles are drawn; the core's numbers never change.
+  limit = Math.max(40, Math.min(limit, Math.round(MAX_PARTICLES * adaptiveQuality.detail)))
   const tMin = t - MAX_LIFE
   const g = rec.system.model.settings.gravity
   const c = { gx: g.x, gy: g.y }
@@ -235,6 +242,26 @@ export function drawParticles(ctx: CanvasRenderingContext2D, cam: Camera, rec: R
       const e = blk.emitters[i]
       const tau = t - e.t
       if (tau > e.life) continue
+      // A real collision also sends out a short-lived shock ring and a contact flash. Like the particles,
+      // both are closed-form functions of (t − emitTime), so scrubbing and export remain bit-identical.
+      if (e.kind === SPARK && e.count >= 4 && tau < 0.22 && adaptiveQuality.detail >= 0.5) {
+        const ex = W2 + (e.x - cam.cx) * ppm, ey = H2 - (e.y - cam.cy) * ppm
+        const u = tau / 0.22
+        const scale = Math.min(1.3, Math.max(0.6, Math.sqrt(Math.max(0.5, e.speed) / 2)))
+        ctx.globalAlpha = 0.4 * (1 - u) * (1 - u)
+        ctx.strokeStyle = spark
+        ctx.lineWidth = lineScale * (1.6 - u)
+        ctx.beginPath()
+        ctx.arc(ex, ey, (0.03 + 0.32 * u) * ppm * scale, 0, Math.PI * 2)
+        ctx.stroke()
+        if (tau < 0.055) {
+          ctx.globalAlpha = 0.65 * (1 - tau / 0.055)
+          ctx.fillStyle = spark
+          ctx.beginPath()
+          ctx.arc(ex, ey, (0.05 + 0.08 * (1 - tau / 0.055)) * ppm * scale, 0, Math.PI * 2)
+          ctx.fill()
+        }
+      }
       for (let j = 0; j < e.count; j++) {
         const h1 = hash2(e.seed, 2 * j), h2 = hash2(e.seed, 2 * j + 1)
         const r1 = (h1 & 0xffff) / 65536, r2 = (h1 >>> 16) / 65536, r3 = (h2 & 0xffff) / 65536, r4 = (h2 >>> 16) / 65536
@@ -246,27 +273,45 @@ export function drawParticles(ctx: CanvasRenderingContext2D, cam: Camera, rec: R
         const vx = Math.cos(ang) * sp, vy = Math.sin(ang) * sp
         const f = 1 - tau / life
         if (kind === SPARK) {
-          const d = Math.min(tau, 0.028)
+          // A longer streak at the start of a fast impact, tapering to a bright head as it cools.
+          const d = Math.min(tau, 0.045)
           dragPos(P1, e.x, e.y, vx, vy, c.gx, c.gy, 0, tau)
           if ((P1.x - e.x) * e.nx + (P1.y - e.y) * e.ny < 0) continue // Landed
           dragPos(P0, e.x, e.y, vx, vy, c.gx, c.gy, 0, tau - d)
+          const hx = W2 + (P1.x - cam.cx) * ppm, hy = H2 - (P1.y - cam.cy) * ppm
           ctx.globalAlpha = Math.pow(f, 0.6)
           ctx.strokeStyle = spark
           ctx.lineWidth = lineScale * (1 + 0.8 * r4)
           ctx.beginPath()
           ctx.moveTo(W2 + (P0.x - cam.cx) * ppm, H2 - (P0.y - cam.cy) * ppm)
-          ctx.lineTo(W2 + (P1.x - cam.cx) * ppm + 0.01, H2 - (P1.y - cam.cy) * ppm)
+          ctx.lineTo(hx + 0.01, hy)
           ctx.stroke()
+          if (adaptiveQuality.detail >= 0.7) {
+            ctx.fillStyle = spark
+            ctx.globalAlpha = Math.pow(f, 0.9) * 0.85
+            ctx.beginPath()
+            ctx.arc(hx, hy, lineScale * 0.9, 0, Math.PI * 2)
+            ctx.fill()
+          }
         } else {
           const k = kind === PUFF ? 7 : 4.5
           const gs = kind === PUFF ? -0.04 : 0.35
           dragPos(P1, e.x, e.y, vx, vy, c.gx * gs, c.gy * gs, k, tau)
           if ((P1.x - e.x) * e.nx + (P1.y - e.y) * e.ny < 0) continue // Settled on the surface
+          const px = W2 + (P1.x - cam.cx) * ppm, py = H2 - (P1.y - cam.cy) * ppm
           const rad = lineScale * (kind === PUFF ? 2 + 7 * (1 - f) : 1.4 + 3.8 * (1 - f)) * (0.7 + 0.6 * r4)
+          if (adaptiveQuality.detail >= 0.7) {
+            // A faint outer halo makes sliding dust and rope puffs read as a cloud, not hard dots.
+            ctx.globalAlpha = (kind === PUFF ? 0.14 : 0.18) * f
+            ctx.fillStyle = dust
+            ctx.beginPath()
+            ctx.arc(px, py, rad * 1.9, 0, Math.PI * 2)
+            ctx.fill()
+          }
           ctx.globalAlpha = (kind === PUFF ? 0.32 : 0.5) * f
           ctx.fillStyle = dust
           ctx.beginPath()
-          ctx.arc(W2 + (P1.x - cam.cx) * ppm, H2 - (P1.y - cam.cy) * ppm, rad, 0, Math.PI * 2)
+          ctx.arc(px, py, rad, 0, Math.PI * 2)
           ctx.fill()
         }
         if (++drawn >= limit) { ctx.globalAlpha = 1; ctx.lineCap = 'butt'; return drawn }

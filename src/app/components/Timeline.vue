@@ -317,7 +317,7 @@ async function removeBranch() {
 .compact .ev-lbl { display: none; }
 .compact .ev-btn { min-width: 28px; padding: 0 6px; }
 @container (max-width: 640px) { .compact .speed { width: 58px; } .compact .hide-xs { display: none; } .compact .status { max-width: 30%; } }
-@container (max-width: 420px) { .compact .ev-btn, .compact .speed { display: none; } .compact .time { font-size: var(--type-small); margin: 0 2px; } }
+@container (max-width: 420px) { .compact .ev-btn, .compact .speed { display: none; } .compact .time { font-size: var(--type-small); margin: 0 2px; } .compact .status { max-width: 46%; font-size: var(--type-tiny); padding: 1px 7px; } .compact .track.inline { min-width: 56px; } }
 @media (max-width: 600px) {
   .timeline:not(.compact) .controls { flex-wrap: wrap; row-gap: 4px; }
   .timeline:not(.compact) .controls .sep, .timeline:not(.compact) .controls .frames, .timeline:not(.compact) .controls .branch-btn, .timeline:not(.compact) .controls .branch-sel, .timeline:not(.compact) .controls .ftl-btn { display: none; }

@@ -36,14 +36,23 @@ const attn = (id: SheetId) => shell.attention === id || (id === 'analysis' && sh
 </template>
 
 <style scoped>
-.pnav { flex: 0 0 auto; display: flex; align-items: stretch; justify-content: space-around; gap: 2px; padding: 4px 6px calc(4px + env(safe-area-inset-bottom, 0px)); background: var(--pane); border-top: 0.5px solid var(--separator); position: relative; z-index: 40; }
-.pi { position: relative; flex: 1 1 0; min-width: 0; min-height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border: 0; background: none; color: var(--text-2); font: inherit; font-size: var(--type-tiny); border-radius: 12px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+/* 26.66: slimmer bar — the canvas gains the same height without losing a control */
+.pnav { flex: 0 0 auto; display: flex; align-items: stretch; justify-content: space-around; gap: 2px; padding: 2px 4px calc(2px + env(safe-area-inset-bottom, 0px)); background: var(--pane); border-top: 0.5px solid var(--separator); position: relative; z-index: 40; }
+.pi { position: relative; flex: 1 1 0; min-width: 0; min-height: 46px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; border: 0; background: none; color: var(--text-2); font: inherit; font-size: var(--type-tiny); line-height: 1.1; border-radius: 12px; cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 .pi.on { color: var(--accent); background: var(--accent-soft); }
 .pi:active { transform: scale(0.96); }
-.main { flex: 0 0 72px; }
-.disc { width: 50px; height: 50px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--on-accent); box-shadow: 0 4px 14px color-mix(in srgb, var(--accent) 40%, transparent); margin-top: -14px; }
+.main { flex: 0 0 62px; }
+.disc { width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--on-accent); box-shadow: 0 4px 14px color-mix(in srgb, var(--accent) 40%, transparent); margin-top: -9px; }
 .main.busy .disc { animation: busy 1.4s ease-in-out infinite; }
 @keyframes busy { 50% { box-shadow: 0 4px 22px color-mix(in srgb, var(--accent) 70%, transparent); } }
 .attn::after { content: ''; position: absolute; top: 6px; right: calc(50% - 16px); width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
 @media (prefers-reduced-motion: reduce) { .main.busy .disc { animation: none; } }
+/* 26.66: a phone held sideways — icons only, a lower bar, the buttons no longer stretch across 844 px */
+@media (orientation: landscape) and (max-height: 520px) {
+  .pnav { padding: 1px 8px calc(1px + env(safe-area-inset-bottom, 0px)); }
+  .pi { flex: 0 1 96px; min-height: 42px; }
+  .pi > span:not(.disc) { display: none; }
+  .main { flex: 0 0 64px; }
+  .disc { width: 40px; height: 40px; margin-top: 0; }
+}
 </style>

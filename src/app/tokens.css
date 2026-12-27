@@ -111,7 +111,7 @@
 
   /* ---- Sizes of the shell and of controls ---- */
   --rail-w: calc(76px * var(--zoom));
-  --bar-h: calc(48px * var(--zoom));
+  --bar-h: calc(44px * var(--zoom));
   --status-h: calc(26px * var(--zoom));
   --control-h: calc(32px * var(--zoom));
   --control-sm: calc(28px * var(--zoom));

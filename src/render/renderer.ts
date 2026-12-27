@@ -24,6 +24,11 @@ import { drawRailLoops, drawRegions } from './regions'
 import type { Highlight } from '../formula/panel'
 import type { Box } from './labels'
 import { LabelLayer, besideCandidates, haloText, liftContrast, nearestPoint, overlaps, tickSide } from './labels'
+import { bodyResponse, collectImpacts } from './physical'
+import type { ImpactImpulse } from './physical'
+import { paintBackdrop, paintDynamicBody, paintStaticBody } from './photoreal'
+import { settings } from '../app/settings'
+import { adaptiveQuality } from '../platform/adaptiveQuality'
 
 /** View of the world: centre (m), zoom (px/m) and canvas size (CSS px). */
 export interface Camera { cx: number; cy: number; ppm: number; width: number; height: number }
@@ -380,6 +385,63 @@ export function bodyPath(ctx: CanvasRenderingContext2D, cam: Camera, b: BodyMode
       if (i === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy)
     }
     ctx.closePath()
+  }
+}
+
+/** Mechanical impulses of a recording, cached per recording (seeking never recomputes them). */
+const impactCache = new WeakMap<Recording, ImpactImpulse[]>()
+export function impactsOf(rec: Recording | null): readonly ImpactImpulse[] {
+  if (!rec) return []
+  let list = impactCache.get(rec)
+  if (!list) { list = collectImpacts(rec); impactCache.set(rec, list) }
+  return list
+}
+
+/**
+ * Give a body physical presence: directional light, a soft edge highlight, and (for discs) a rotation mark.
+ * Overlays are translucent white/black gradients, so every CSS colour in the scene works without parsing.
+ */
+function paintBodyMaterial(ctx: CanvasRenderingContext2D, cam: Camera, b: BodyModel, pose: Pose, squash: number) {
+  // A minimal canvas stub (tests, headless exporters) may not implement gradients: keep the flat colour then.
+  if (typeof ctx.createRadialGradient !== 'function' || typeof ctx.createLinearGradient !== 'function') return
+  const [sx, sy] = toScreen(cam, pose.x, pose.y)
+  const r = b.shape.kind === 'circle' ? Math.max(POINT_DOT, b.shape.radius * cam.ppm) : 26
+  if (b.shape.kind === 'circle') {
+    const g = ctx.createRadialGradient(sx - r * 0.36, sy - r * 0.4, r * 0.05, sx, sy, r * 1.08)
+    g.addColorStop(0, 'rgba(255,255,255,0.48)')
+    g.addColorStop(0.38, 'rgba(255,255,255,0.10)')
+    g.addColorStop(0.75, 'rgba(0,0,0,0.04)')
+    g.addColorStop(1, 'rgba(0,0,0,0.34)')
+    ctx.fillStyle = g
+    ctx.fill()
+    // Rim light on the upper-left edge
+    ctx.strokeStyle = 'rgba(255,255,255,0.42)'
+    ctx.lineWidth = lw(1.1)
+    ctx.beginPath(); ctx.arc(sx, sy, Math.max(1, r - lw(0.8)), Math.PI * 0.85, Math.PI * 1.65); ctx.stroke()
+    // Rotation mark: an inner arc that turns with the body, so rolling is legible
+    if (r > 8) {
+      ctx.strokeStyle = 'rgba(255,255,255,0.42)'
+      ctx.lineWidth = lw(1.2)
+      ctx.beginPath(); ctx.arc(sx, sy, r * 0.62, -pose.th, -pose.th + 0.85); ctx.stroke()
+    }
+  } else {
+    const g = ctx.createLinearGradient(sx, sy - r, sx, sy + r * 1.2)
+    g.addColorStop(0, 'rgba(255,255,255,0.36)')
+    g.addColorStop(0.45, 'rgba(255,255,255,0.04)')
+    g.addColorStop(1, 'rgba(0,0,0,0.28)')
+    ctx.fillStyle = g
+    ctx.fill()
+    ctx.strokeStyle = 'rgba(255,255,255,0.26)'
+    ctx.lineWidth = lw(0.9)
+    ctx.beginPath(); ctx.moveTo(sx - r * 0.7, sy - r * 0.85); ctx.lineTo(sx + r * 0.7, sy - r * 0.85); ctx.stroke()
+  }
+  // Impact compression flashes along the contact normal
+  if (squash > 0.04) {
+    ctx.globalAlpha = Math.min(0.6, squash * 0.7)
+    ctx.strokeStyle = 'rgba(255,250,225,0.95)'
+    ctx.lineWidth = lw(1.5)
+    ctx.stroke()
+    ctx.globalAlpha = 1
   }
 }
 
@@ -767,8 +829,16 @@ export function drawScene(ctx: CanvasRenderingContext2D, cam: Camera, input: Dra
   const model = sys.model
   ctx.fillStyle = P.bg
   ctx.fillRect(0, 0, cam.width, cam.height)
-  const axisList = drawGrid(ctx, cam, P, options.axes, options.grid)
+  const realistic = settings.effects.realistic
+  const quality = adaptiveQuality.tier
+  const dark = typeof document !== 'undefined' && document.documentElement.dataset.theme === 'dark'
+  if (realistic) paintBackdrop(ctx, cam, P, dark, quality)
+  const gridP = realistic
+    ? { ...P, gridMinor: dark ? 'rgba(235,235,245,0.022)' : 'rgba(60,60,67,0.025)', gridMajor: dark ? 'rgba(235,235,245,0.06)' : 'rgba(60,60,67,0.07)' }
+    : P
+  const axisList = drawGrid(ctx, cam, gridP, options.axes, options.grid)
   const poses = view.poses
+  const impacts = input.rec ? impactsOf(input.rec) : []
   // 26.65 (D3): ropes and rods clear a thin halo in the canvas colour from the grid and the axes, so a rope hanging
   // along an axis or a grid line reads as a rope (regions, fields, trajectories, effects and bodies are drawn over the
   // halo, the connectors themselves later)
@@ -859,30 +929,39 @@ export function drawScene(ctx: CanvasRenderingContext2D, cam: Camera, input: Dra
     const pose = poses[b.global]
     bodyPath(ctx, cam, b, pose)
     if (!b.dynamic) {
-      ctx.fillStyle = hatch(ctx, P)
-      ctx.fill()
-      ctx.strokeStyle = P.staticStroke
-      ctx.lineWidth = lw(1.2)
-      ctx.stroke()
+      if (realistic) paintStaticBody(ctx, cam, b, pose, P, quality)
+      else {
+        ctx.fillStyle = hatch(ctx, P)
+        ctx.fill()
+        ctx.strokeStyle = P.staticStroke
+        ctx.lineWidth = lw(1.2)
+        ctx.stroke()
+      }
       if (b.beltSpeed !== 0 && b.shape.kind === 'polygon') drawBelt(ctx, cam, b, pose, input.time, P)
     } else {
+      // 26.66: elastic ringing and contact compression from the nearest impulse, purely visual
+      const resp = impacts.length ? bodyResponse(impacts, b.id, input.time) : { dx: 0, dy: 0, squash: 0, nx: 0, ny: 1 }
+      const live: Pose = resp.dx || resp.dy ? { ...pose, x: pose.x + resp.dx, y: pose.y + resp.dy } : pose
+      bodyPath(ctx, cam, b, live)
       ctx.fillStyle = b.def.color
-      ctx.globalAlpha = 0.88
+      ctx.globalAlpha = 0.94
       ctx.fill()
       ctx.globalAlpha = 1
-      ctx.strokeStyle = 'rgba(0,0,0,0.35)'
+      if (realistic) paintDynamicBody(ctx, cam, b, live, resp.squash, quality)
+      else paintBodyMaterial(ctx, cam, b, live, resp.squash)
+      ctx.strokeStyle = realistic ? 'rgba(0,0,0,0.30)' : 'rgba(0,0,0,0.42)'
       ctx.lineWidth = lw(1)
       ctx.stroke()
       if (b.shape.kind === 'circle') {
         // Orientation mark
-        const [sx, sy] = toScreen(cam, pose.x, pose.y)
+        const [sx, sy] = toScreen(cam, live.x, live.y)
         const r = b.shape.radius * cam.ppm
-        ctx.strokeStyle = 'rgba(255,255,255,0.85)'
+        ctx.strokeStyle = 'rgba(255,255,255,0.88)'
         ctx.lineWidth = lw(1.5)
-        ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + pose.c * r, sy - pose.s * r); ctx.stroke()
+        ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + live.c * r, sy - live.s * r); ctx.stroke()
       }
-      const [cx, cy] = toScreen(cam, pose.x, pose.y)
-      ctx.fillStyle = 'rgba(255,255,255,0.9)'
+      const [cx, cy] = toScreen(cam, live.x, live.y)
+      ctx.fillStyle = 'rgba(255,255,255,0.92)'
       ctx.beginPath(); ctx.arc(cx, cy, 2.2 * Math.sqrt(lw(1)), 0, Math.PI * 2); ctx.fill()
     }
     if (b.id === input.selectedId || b.id === input.hoverId) {

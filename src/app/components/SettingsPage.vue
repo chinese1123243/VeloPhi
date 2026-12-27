@@ -368,6 +368,12 @@ async function resetAll() { if (await ask(tl('将所有设置恢复为默认值�
             </div>
           </div>
           <div class="sgroup">
+            <div class="srow"><div class="sl"><b>{{ tl('触感反馈') }}</b><span>{{ tl('碰撞、吸附、倾倒与反应按事件强度产生分级震动（手机端默认开启）。') }}</span></div><input v-model="settings.effects.haptics" type="checkbox" class="switch" /></div>
+            <div class="srow"><div class="sl"><b>{{ tl('事件音效') }}</b><span>{{ tl('碰撞、液滴、点火与爆鸣的短促合成音（手机端默认开启）。') }}</span></div><input v-model="settings.effects.sound" type="checkbox" class="switch" /></div>
+            <div class="srow"><div class="sl"><b>{{ tl('倾斜感应') }}</b><span>{{ tl('倾斜手机时微调仪器倾角与液体晃动，让倾倒更接近真实手感（手机端默认开启）。') }}</span></div><input v-model="settings.effects.tilt" type="checkbox" class="switch" /></div>
+            <div class="srow"><div class="sl"><b>{{ tl('拟真光影') }}</b><span>{{ tl('为物体、玻璃器皿与液体加入立体光照、材质高光与阴影，更接近真实实验画面；关闭则回到简洁线稿视图。') }}</span></div><input v-model="settings.effects.realistic" type="checkbox" class="switch" /></div>
+          </div>
+          <div class="sgroup">
             <div class="srow"><div class="sl"><b>{{ tl('界面动画') }}</b><span>{{ tl('展开与折叠、切换、按下与拖动时的过渡和反馈动画，以及启动时从中心展开的开场动画。关闭后改为即时切换。') }}</span></div><input v-model="settings.ui.motion" type="checkbox" class="switch" /></div>
             <div class="srow"><div class="sl"><b>{{ tl('遵循系统的“减少动态效果”') }}</b><span>{{ tl('系统当前{0}此选项。开启时停止动画、运动模糊与粒子。', [sysEnv.reducedMotion ? tl('已开启') : tl('未开启')]) }}</span></div><input v-model="settings.effects.respectReducedMotion" type="checkbox" class="switch" /></div>
           </div>
@@ -510,16 +516,30 @@ async function resetAll() { if (await ask(tl('将所有设置恢复为默认值�
 .nav-foot { padding: 10px 14px 12px; line-height: 1.5; }
 .link { border: 0; background: none; color: var(--accent); cursor: pointer; padding: 0; margin-left: 4px; font-size: inherit; }
 .scontent { min-height: 0; }
-/* 26.60 (D206): phones — one column, the list or one section; rows wrap their control under the label */
+/* 26.60 (D206): phones — one column, the list or one section; rows wrap their control under the label.
+   26.66: comfortable rows (50 px), grouped sections with breathing room, a back button that meets the 44 px target. */
 .settings-page.phone { grid-template-columns: minmax(0, 1fr); gap: 0; }
-.phone .pane { border-radius: 0; box-shadow: none; }
-.phone .content { padding: 8px 14px 24px; }
-.phone .nav-item { height: 44px; }
-.phone .srow { flex-wrap: wrap; row-gap: 6px; }
-.phone .sl { flex: 1 1 200px; }
+.phone .pane { border-radius: 0; box-shadow: none; background: var(--bg); }
+.phone .snav { background: var(--pane); }
+.phone .content { padding: 4px 14px calc(28px + env(safe-area-inset-bottom, 0px)); }
+.phone .nav-list { padding: 2px 8px 12px; gap: 0; }
+.phone .nav-item { height: 50px; gap: 12px; padding: 0 10px; font-size: var(--type-subtitle); }
+.phone .nav-icon { width: 22px; height: 22px; color: var(--text-2); }
+.phone .nav-group { padding: 16px 10px 4px; font-size: var(--type-tiny); }
+.phone .nav-foot { padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px)); }
+.phone .shead { margin-bottom: 14px; }
+.phone .shead h2 { font-size: var(--type-display); }
+.phone .sgroup { padding: 6px 14px; margin-bottom: 12px; background: var(--pane); box-shadow: var(--elev-1); border-radius: var(--radius-panel); }
+.phone .srow { flex-wrap: wrap; row-gap: 8px; padding: 12px 0; gap: 8px 14px; }
+.phone .sl b { font-size: var(--type-subtitle); font-weight: var(--weight-medium); }
+.phone .sl span { font-size: var(--type-small); }
+.phone .srow.chips { padding: 10px 0; }
+.phone .kinds { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+.phone .kind { min-height: 46px; }
 .phone .sc.range input { width: 140px; }
 .phone select.field { min-width: 0; max-width: 100%; }
 .back { margin: 0 0 6px -6px; gap: 4px; }
+.phone .back { min-height: var(--touch-min); margin: 0 0 4px -8px; gap: 6px; font-size: var(--type-body); }
 .content { overflow: auto; flex: 1; padding: 18px 28px 28px; }
 .content > * { max-width: 780px; margin-left: auto; margin-right: auto; }
 .shead { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 10px; }

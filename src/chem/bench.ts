@@ -22,6 +22,7 @@ import { msgText } from '../i18n/locale'
 import { tl } from '../i18n'
 import { STOPPER_HOLDS_KPA, kindName, kindOf, shapeOf, vesselObject } from './apparatus'
 import { openTextFile, saveFile } from '../platform/files'
+import { feedback } from '../platform/feedback'
 import { fmtVolume } from './format'
 import { createEffects } from './effects'
 import { createSeries } from './series'
@@ -1061,8 +1062,34 @@ export function createBench(options: BenchOptions = {}) {
     setFixtures(list)
   }
 
+  /**
+   * Graded sensory feedback for the events the core actually reported (26.66). Only the strongest event in a batch
+   * plays; the feedback engine throttles per kind. Nothing here starts or alters a reaction.
+   */
+  function feedbackFromBench(events: BenchEvent[]) {
+    const rank: Record<string, number> = { explosion: 6, crack: 5, pop: 4, ignite: 3, boil: 2, snap: 1, pour: 1, drop: 1 }
+    let best: { kind: string; s: number } | null = null
+    for (const e of events) {
+      const fx = Array.isArray(e.params.effects) ? (e.params.effects as string[]) : []
+      let kind: string | null = null
+      let s = 0.5
+      if (fx.includes('explosion')) { kind = 'explosion'; s = 1 }
+      else if (e.code === 'vessel.cracked' || fx.includes('crack')) { kind = 'crack'; s = 1 }
+      else if (e.code === 'stopper.blown' || e.code === 'overflow' || fx.includes('pop')) { kind = 'pop'; s = 0.85 }
+      else if (fx.includes('flame') || fx.includes('light')) { kind = 'ignite'; s = 0.7 }
+      else if (fx.includes('spark')) { kind = 'snap'; s = 0.55 }
+      else if (e.code === 'gas' || fx.includes('bubbles')) {
+        const n = Number(e.params.n)
+        kind = 'boil'; s = Number.isFinite(n) ? Math.min(1, 0.25 + 0.15 * Math.log10(1 + Math.max(0, n) * 1e6)) : 0.35
+      }
+      if (kind && (!best || rank[kind] > rank[best.kind])) best = { kind, s }
+    }
+    if (best) feedback.fire(best.kind as 'explosion' | 'crack' | 'pop' | 'ignite' | 'snap' | 'boil', best.s)
+  }
+
   function record(events: BenchEvent[], streaming: boolean) {
     if (!events.length) return
+    feedbackFromBench(events)
     const t = now()
     effects.note(events, streaming, t / 1000)
     afterConsequences(events)

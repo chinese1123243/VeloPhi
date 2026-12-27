@@ -30,6 +30,9 @@ import { fixtureBox, isBurner } from '../../chem/rig'
 import type { BottleLook, Held, RigView } from './rigdraw'
 import { drawBottle, drawFixtureBack, drawFixtureFront, flameAt } from './rigdraw'
 import { bottleShapeKind } from '../../chem/rig'
+import { realisticOn, quality as realismQuality, paintBenchBackdrop, paintVesselShadow, paintGlassInterior } from './realistic'
+import type { Continuum } from '../../chem/continuum'
+import { drawContinuumInside, parseRgbColour } from '../../chem/continuum'
 
 /** Where the bench's origin is on the canvas, and the scale (px per cm). */
 export interface View { ox: number; oy: number; ppc: number }
@@ -189,6 +192,11 @@ export interface SceneInput {
   dropper?: { bottle: string; at: { x: number; y: number } | null } | null
   /** A tool in the hand (D297 item 7): which, where its tip is (bench cm), what it holds, squeezed, the surface below. */
   hand?: { tool: string; x: number; y: number; liquid: readonly [number, number, number] | null; loaded: boolean; solid: string | null; squeezed: boolean; floor: number; flare?: boolean } | null
+  /** Continuous visual fields (colour diffusion, turbidity, settling, convection, condensation). */
+  continuum?: Continuum | null
+  /** Device tilt (degrees) and carried-object motion, for weighted sloshing and hand feel. */
+  tilt?: { gamma: number; beta: number } | null
+  dragMotion?: number
   /** Is a vessel being stirred with the glass rod (a drawing)? */
   stirring?: (id: string) => boolean
   /** Vessels with a delivery tube through their stopper (the stopper is drawn while a free end vents them). */
@@ -238,14 +246,18 @@ export function drawBench(ctx: CanvasRenderingContext2D, P: ChemPalette, view: V
   const yBench = Math.round(sy(view, 0)) + 0.5
   ctx.save()
   ctx.lineJoin = 'round'
-  // the bench: a calm top with its front edge (26.65: no scale ticks — the bench is not a ruler)
-  ctx.fillStyle = P.bench
-  ctx.fillRect(0, yBench, s.width, Math.max(0, s.height - yBench))
-  ctx.fillStyle = P.benchEdge
-  ctx.fillRect(0, yBench, s.width, Math.max(2, Math.min(10, 0.5 * view.ppc)))
-  ctx.strokeStyle = P.tick
-  ctx.lineWidth = 1
-  ctx.beginPath(); ctx.moveTo(0, yBench); ctx.lineTo(s.width, yBench); ctx.stroke()
+  // the bench: a lit laboratory surface, or the calm line-art top when realistic lighting is off
+  if (realisticOn()) {
+    paintBenchBackdrop(ctx, P, s.width, s.height, yBench, realismQuality())
+  } else {
+    ctx.fillStyle = P.bench
+    ctx.fillRect(0, yBench, s.width, Math.max(0, s.height - yBench))
+    ctx.fillStyle = P.benchEdge
+    ctx.fillRect(0, yBench, s.width, Math.max(2, Math.min(10, 0.5 * view.ppc)))
+    ctx.strokeStyle = P.tick
+    ctx.lineWidth = 1
+    ctx.beginPath(); ctx.moveTo(0, yBench); ctx.lineTo(s.width, yBench); ctx.stroke()
+  }
   const byId = new Map(s.placed.map(p => [p.id, p]))
   const pour = s.pour && (byId.get(s.pour.from) || s.pour.bottle) && byId.get(s.pour.to) ? s.pour : null
   // the fixtures behind the vessels: stands, racks, burners, plates, baths, then tripods over their burners
@@ -287,6 +299,35 @@ export function drawBench(ctx: CanvasRenderingContext2D, P: ChemPalette, view: V
     if (pour && p.id === pour.from) continue
     drawVessel(ctx, P, view, s, fxs, p, zones, pour && p.id === pour.to ? p.v.volume_mL + pour.mL : p.v.volume_mL)
   }
+  // Mirror reflection of the standing vessels in the polished dark bench top: the vessel is drawn
+  // again, flipped under the bench line, softly blurred and faded — only the glass and its contents
+  // are mirrored (no backdrop rectangle), so it reads as a reflection, not as a pasted patch.
+  if (realisticOn() && realismQuality() >= 1 && !s.calm) {
+    const benchH = s.height - yBench
+    if (benchH > 12) {
+      ctx.save()
+      ctx.beginPath()
+      ctx.rect(0, yBench, s.width, benchH)
+      ctx.clip()
+      ctx.translate(0, 2 * yBench)
+      ctx.scale(1, -1)
+      if (typeof ctx.filter === 'string') ctx.filter = 'blur(1.6px)'
+      for (const p of s.placed) {
+        if (Math.abs(p.e.y) >= 0.25 || p.flip || p.trough) continue
+        const f = frameOf(view, p)
+        const data = p.kind.vessel
+        if (!data) continue
+        ctx.save()
+        ctx.globalAlpha = 0.26
+        try {
+          drawLiquid(ctx, P, p.shape, f, p.v.volume_mL, { colour: p.v.colour ?? null, line })
+          drawGlass(ctx, P, p.shape, data, f, { line })
+        } catch { /* reflection is optional */ }
+        ctx.restore()
+      }
+      ctx.restore()
+    }
+  }
   for (const f of sorted) drawFixtureFront(ctx, P, rv, f, { selected: f.id === s.selectedFixture, held: heldBy(f), font: P.font })
   // delivery tubes: the things of the bench (26.65), and 26.64's drawing of a tube no thing stands for
   for (const f of fixtures) if (f.kind === 'tube') drawTubeFixture(ctx, P, view, s, f, byId, f.id === s.selectedFixture)
@@ -309,8 +350,17 @@ export function drawBench(ctx: CanvasRenderingContext2D, P: ChemPalette, view: V
     const text = s.name(p.id), x = sx(view, p.x), half = ctx.measureText(text).width / 2 + 4
     if (taken.some(([a, b]) => x + half > a && x - half < b)) continue
     taken.push([x - half, x + half])
-    ctx.fillStyle = sel ? P.accent : P.ink2
+    ctx.fillStyle = sel ? P.accent : realisticOn() && !P.dark ? '#cfdcee' : P.ink2
     ctx.fillText(text, x, yBench + 12)
+  }
+  // 26.66: the mirror reflections fade out with distance — a real polished top dims the image as it recedes
+  if (realisticOn() && s.height > yBench + 8) {
+    const fade = ctx.createLinearGradient(0, yBench, 0, s.height)
+    fade.addColorStop(0, 'rgba(20,26,34,0)')
+    fade.addColorStop(0.5, 'rgba(20,26,34,0.30)')
+    fade.addColorStop(1, 'rgba(13,18,24,0.72)')
+    ctx.fillStyle = fade
+    ctx.fillRect(0, yBench, s.width, s.height - yBench)
   }
   ctx.restore()
   return zones
@@ -365,7 +415,8 @@ function drawBottlePour(ctx: CanvasRenderingContext2D, P: ChemPalette, view: Vie
   const shape = shapeOf(sk.kind, sk.capacity_mL)
   const volume = look.solid ? shape.capacity_mL * 0.42 : shape.capacity_mL * 0.72
   const full = lipTiltCached(shape, volume)
-  const phi = (full + (pour.rate > 0 ? 0.12 : -0.05)) * Math.min(1, Math.max(0, pour.tip))
+  const tiltBias = s.tilt && pour.rate > 0 ? Math.max(-0.12, Math.min(0.12, s.tilt.gamma / 260)) : 0
+  const phi = (full + (pour.rate > 0 ? 0.12 : -0.05)) * Math.min(1, Math.max(0, pour.tip)) + tiltBias
   const tint = drawTilted(ctx, P, shape, kindOf(sk.kind)!.vessel!, { lipX: sx(view, lip.x), lipY: sy(view, lip.y), phi, left: lip.side < 0, ppc: view.ppc, volume_mL: volume, colour: look.solid ? null : look.colour, line: s.line, selected: true })
   if (pour.rate > 0 && !s.calm) {
     if (look.solid) {
@@ -454,7 +505,8 @@ function drawPour(ctx: CanvasRenderingContext2D, P: ChemPalette, view: View, s: 
   const left = lip.side < 0
   const full = lipTiltCached(from.shape, from.v.volume_mL)
   // tip towards the angle at which the liquid reaches the lip, a little beyond it while it flows
-  const phi = (full + (pour.rate > 0 ? 0.12 : -0.05)) * Math.min(1, Math.max(0, pour.tip))
+  const tiltBias = s.tilt && pour.rate > 0 ? Math.max(-0.12, Math.min(0.12, s.tilt.gamma / 260)) : 0
+  const phi = (full + (pour.rate > 0 ? 0.12 : -0.05)) * Math.min(1, Math.max(0, pour.tip)) + tiltBias
   const remaining = Math.max(0, from.v.volume_mL - pour.mL)
   const tint = drawTilted(ctx, P, from.shape, from.kind.vessel!, { lipX: sx(view, lip.x), lipY: sy(view, lip.y), phi, left, ppc: view.ppc, volume_mL: remaining, colour: from.v.colour ?? null, line: s.line, selected: true })
   if (pour.rate > 0 && !s.calm) {
@@ -480,6 +532,7 @@ function drawVessel(ctx: CanvasRenderingContext2D, P: ChemPalette, view: View, s
   ctx.lineJoin = 'round'
   ctx.strokeStyle = P.ink2
   ctx.lineWidth = STROKE * line
+  if (realisticOn() && Math.abs(p.e.y) < 0.25) paintVesselShadow(ctx, P, f, shape, data, yBench, realismQuality())
   // ---- what the vessel stands on ----
   const under = parts.find(k => k.instrument?.place === 'under')
   if (under) {
@@ -543,8 +596,28 @@ function drawVessel(ctx: CanvasRenderingContext2D, P: ChemPalette, view: View, s
     fxs.bubbles(ctx, P, v.id, { f: up, surface: depth, floor: 0, radius: h => radiusAt(shape, shape.top - h), sources: [] }, act?.inflow ? Math.min(24, 4 + act.inflow * 6) : 0, s.dt, s.calm)
     ctx.restore()
   } else if (!p.flip) {
+    // cylindrical glass body under the contents, so liquids sit inside a lit vessel
+    if (realisticOn() && !p.trough) {
+      ctx.save()
+      cavityPath(ctx, shape, f, uTube)
+      ctx.clip()
+      paintGlassInterior(ctx, P, shape, f, realismQuality())
+      ctx.restore()
+    }
     const under_mL = settledVolume(solids)
-    surface = drawLiquid(ctx, P, shape, f, volume_mL, { uTube, layers: s.layers(v) ?? undefined, under_mL, line, colour: v.colour ?? null })
+    // Only a real disturbance moves the surface: boiling, an incoming stream or gas, stirring, or a pour aimed here.
+    const agitation = s.calm ? 0 : Math.min(1, Math.max(
+      (act?.boil ?? 0) > 0 ? 0.6 : 0,
+      s.pour?.to === v.id ? 0.8 : 0,
+      s.stirring?.(v.id) ? 0.7 : 0,
+      act?.inflow ? 0.45 : 0,
+      act?.gas ? Math.min(0.4, bubbleRate(act.gas) / 50) : 0,
+      s.tilt ? Math.min(0.35, (Math.abs(s.tilt.gamma) + Math.abs(s.tilt.beta)) / 110) : 0,
+      (s.dragMotion ?? 0) * (p.id === s.selected ? 0.55 : 0)
+    ))
+    const visualColour = s.continuum ? s.continuum.colourOf(v, s.calm) : v.colour ?? null
+    const visualAgitation = s.continuum ? s.continuum.agitationOf(v, agitation) : agitation
+    surface = drawLiquid(ctx, P, shape, f, volume_mL, { uTube, layers: s.layers(v) ?? undefined, under_mL, line, colour: visualColour, agitation: visualAgitation, time: s.phen?.time ?? 0 })
     // a coloured gas above the liquid (chlorine, nitrogen dioxide): the head space in the core's colour
     if (v.gasColour && absorption(v.gasColour) > 0.004) {
       ctx.save(); cavityPath(ctx, shape, f, uTube); ctx.clip()
@@ -554,6 +627,8 @@ function drawVessel(ctx: CanvasRenderingContext2D, P: ChemPalette, view: View, s
       ctx.restore()
     }
     sources = drawSolids(ctx, P, shape, f, solids, uTube, line)
+    const cell = s.continuum?.cell(v.id)
+    if (cell && surface !== null) drawContinuumInside(ctx, P, shape, f, cell, surface, levelOf(shape, under_mL), view.ppc, line, s.phen?.time ?? 0, s.calm, parseRgbColour(solids.find(x => x.colour)?.colour))
     // a molten piece: a bright ball, floating and darting on the water, or lying in the dish
     const balls = v.solids.filter(x => (afloat?.has(x.id) || bead?.has(x.id)) && x.g > 0)
     if (balls.length) {

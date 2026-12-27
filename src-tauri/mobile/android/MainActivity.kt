@@ -23,11 +23,20 @@
 //    provider and the REQUEST_INSTALL_PACKAGES permission in AndroidManifest.xml.
 package app.velophi.physics
 
+import android.content.Context
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
+import android.os.Build
 import android.os.Bundle
 import android.os.Process
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import android.util.Log
 import android.view.View
 import android.view.ViewGroup
@@ -38,6 +47,7 @@ import androidx.core.content.FileProvider
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import java.io.File
+import java.util.Locale
 import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
 
@@ -49,6 +59,11 @@ class MainActivity : TauriActivity() {
   private val props = HashMap<String, String>()
   private var webViewRef: WebView? = null
   private var lastOrientation = Configuration.ORIENTATION_UNDEFINED
+  /** Device tilt (degrees), low-pass filtered from the accelerometer; only registered while enabled. */
+  private var sensorManager: SensorManager? = null
+  private var tiltListener: SensorEventListener? = null
+  @Volatile private var tiltGamma = 0f
+  @Volatile private var tiltBeta = 0f
 
   override fun onCreate(savedInstanceState: Bundle?) {
     noteUncaught()
@@ -81,6 +96,7 @@ class MainActivity : TauriActivity() {
 
   override fun onPause() {
     resumed = false
+    disableTilt()
     super.onPause()
   }
 
@@ -118,6 +134,31 @@ class MainActivity : TauriActivity() {
     }
   }
 
+  /** Register the accelerometer only while tilt interaction is enabled (no battery drain otherwise). */
+  private fun enableTilt() {
+    if (tiltListener != null) return
+    val manager = getSystemService(Context.SENSOR_SERVICE) as? SensorManager ?: return
+    val accel = manager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) ?: return
+    sensorManager = manager
+    val listener = object : SensorEventListener {
+      override fun onSensorChanged(ev: SensorEvent) {
+        val x = ev.values[0]; val y = ev.values[1]; val z = ev.values[2]
+        val g = Math.toDegrees(Math.atan2(x.toDouble(), Math.hypot(y.toDouble(), z.toDouble()))).toFloat()
+        val b = Math.toDegrees(Math.atan2(y.toDouble(), Math.hypot(x.toDouble(), z.toDouble()))).toFloat()
+        tiltGamma += (g - tiltGamma) * 0.18f
+        tiltBeta += (b - tiltBeta) * 0.18f
+      }
+      override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+    }
+    tiltListener = listener
+    manager.registerListener(listener, accel, SensorManager.SENSOR_DELAY_GAME)
+  }
+
+  private fun disableTilt() {
+    tiltListener?.let { sensorManager?.unregisterListener(it) }
+    tiltListener = null
+  }
+
   /** window.VeloPhiAndroid: the page's way to lock the orientation (called on a WebView thread). */
   inner class Bridge {
     @JavascriptInterface
@@ -130,6 +171,60 @@ class MainActivity : TauriActivity() {
 
     @JavascriptInterface
     fun orientation(): String = savedOrientation()
+
+    /**
+     * 26.66: graded haptic feedback for a physical or chemical event (impact, snap, pour, ignition, pop, crack).
+     * `ms` is the duration (4 … 200) and `amplitude` the strength (1 … 255); the system vibrator is optional,
+     * so any failure is logged and ignored rather than disturbing the simulation.
+     */
+    @JavascriptInterface
+    fun haptic(ms: Int, amplitude: Int) {
+      val duration = ms.coerceIn(4, 200).toLong()
+      val amp = amplitude.coerceIn(1, 255)
+      runOnUiThread {
+        try {
+          if (Build.VERSION.SDK_INT >= 31) {
+            val manager = getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
+            manager?.defaultVibrator?.vibrate(VibrationEffect.createOneShot(duration, amp))
+          } else {
+            @Suppress("DEPRECATION")
+            val vibrator = getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+            vibrator?.vibrate(VibrationEffect.createOneShot(duration, amp))
+          }
+        } catch (e: Throwable) { Log.w(TAG, "haptic: $e") }
+      }
+    }
+
+    /** 26.66: a graded vibration waveform (rebound, pop, crack) instead of a flat buzz. */
+    @JavascriptInterface
+    fun hapticPattern(timings: IntArray, amplitudes: IntArray) {
+      if (timings.isEmpty() || timings.size != amplitudes.size) return
+      val times = LongArray(timings.size) { timings[it].coerceIn(1, 500).toLong() }
+      val amps = IntArray(amplitudes.size) { amplitudes[it].coerceIn(0, 255) }
+      runOnUiThread {
+        try {
+          val effect = VibrationEffect.createWaveform(times, amps, -1)
+          if (Build.VERSION.SDK_INT >= 31) {
+            val manager = getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
+            manager?.defaultVibrator?.vibrate(effect)
+          } else {
+            @Suppress("DEPRECATION")
+            val vibrator = getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+            vibrator?.vibrate(effect)
+          }
+        } catch (e: Throwable) { Log.w(TAG, "hapticPattern: $e") }
+      }
+    }
+
+    /** Enable or disable the low-pass filtered accelerometer for tilt-controlled experiments. */
+    @JavascriptInterface
+    fun enableTilt(enabled: Boolean) {
+      runOnUiThread { if (enabled) enableTilt() else disableTilt() }
+    }
+
+    /** Current tilt in degrees: "gamma,beta" (left/right, front/back). */
+    @JavascriptInterface
+    fun tilt(): String = String.format(Locale.US, "%.2f,%.2f", tiltGamma, tiltBeta)
 
     /** What ended the last session abnormally ("" when nothing): "kind|time|detail"; read once. */
     @JavascriptInterface
