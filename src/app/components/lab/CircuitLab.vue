@@ -1121,12 +1121,23 @@ const runSlot = typeof document !== 'undefined'
 .tb:hover { background: var(--fill); }
 .tb.on { background: var(--accent); color: var(--on-accent); }
 /* 26.66: on phones the circuit tools stay on one scrollable row above the canvas */
+/* 26.68 phones: 44 px tool buttons in one scrolling row; the component groups open as a bottom sheet instead of a
+   dropdown that the scrolling row clipped away (the old panel could not be reached on a phone at all) */
 @media (max-width: 760px) {
-  .bar { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; padding: 4px 8px; row-gap: 0; -webkit-overflow-scrolling: touch; }
+  .bar { position: relative; flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; padding: 4px 10px; row-gap: 0; min-height: 54px; gap: 4px; -webkit-overflow-scrolling: touch; }
   .bar::-webkit-scrollbar { display: none; }
   .bar > * { flex: 0 0 auto; }
   .bar-gap { display: none; }
-  .bar > select.field { max-width: none; }
+  .bar > select.field { max-width: none; min-height: 40px; }
+  .tb { width: 44px; height: 44px; }
+  .gb { height: 44px; min-width: 48px; justify-content: center; padding: 0 12px; }
+  .gb span { display: none; }
+  .recent { gap: 0; }
+  .bar:has(.gpanel)::before { content: ''; position: fixed; inset: 0; z-index: 65; background: var(--scrim, rgba(0, 0, 0, 0.28)); }
+  .gpanel { position: fixed; left: 0; right: 0; bottom: 0; top: auto; z-index: 70; min-width: 0; width: auto; max-height: 64vh; overflow-y: auto; padding: 24px 10px calc(16px + env(safe-area-inset-bottom, 0px)); border-radius: 22px 22px 0 0; box-shadow: 0 -12px 34px rgba(0, 0, 0, 0.24); gap: 2px; }
+  .gpanel::before { content: ''; position: absolute; left: 50%; top: 8px; width: 38px; height: 4px; margin-left: -19px; border-radius: 3px; background: var(--fill-strong); }
+  .gtitle { padding: 6px 10px 8px; font-size: var(--type-small); }
+  .gpanel button { height: 50px; border-radius: 12px; padding: 0 12px; font-size: var(--type-body); gap: 12px; }
 }
 .sep { width: 1px; height: 20px; background: var(--separator); margin: 0 4px; }
 /* 26.64 (D244): the component groups — a labelled button each, its panel with the names, the recent three */
@@ -1167,4 +1178,21 @@ canvas { position: absolute; inset: 0; touch-action: none; cursor: crosshair; }
 .ev { line-height: 1.6; }
 .notes summary { cursor: pointer; }
 .notes p { line-height: 1.5; }
+
+/* 26.68 phones (after the base rules so they win): 44 px tools and the component groups as a bottom sheet */
+@media (max-width: 760px) {
+  .bar { position: relative; min-height: 54px; gap: 4px; padding: 4px 10px; flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .bar::-webkit-scrollbar { display: none; }
+  .bar > * { flex: 0 0 auto; }
+  .tb { width: 44px; height: 44px; border-radius: 12px; }
+  .gb { height: 44px; min-width: 48px; justify-content: center; padding: 0 12px; border-radius: 12px; }
+  .gb span { display: none; }
+  .sep { height: 24px; }
+  .bar > select.field { min-height: 40px; }
+  .bar:has(.gpanel)::before { content: ''; position: fixed; inset: 0; z-index: 65; background: var(--scrim, rgba(0, 0, 0, 0.3)); }
+  .gpanel { position: fixed; left: 0; right: 0; bottom: 0; top: auto; z-index: 70; min-width: 0; width: auto; max-height: 64vh; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; padding: 24px 10px calc(16px + env(safe-area-inset-bottom, 0px)); border-radius: 22px 22px 0 0; box-shadow: 0 -12px 34px rgba(0, 0, 0, 0.24); background: var(--pane); }
+  .gpanel::before { content: ''; position: absolute; left: 50%; top: 8px; width: 38px; height: 4px; margin-left: -19px; border-radius: 3px; background: var(--fill-strong); }
+  .gpanel .gtitle { padding: 6px 10px 8px; font-size: var(--type-small); }
+  .gpanel button { height: 50px; border-radius: 12px; padding: 0 12px; font-size: var(--type-body); gap: 12px; }
+}
 </style>

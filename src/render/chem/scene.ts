@@ -388,17 +388,18 @@ export function drawBench(ctx: CanvasRenderingContext2D, P: ChemPalette, view: V
       ctx.beginPath()
       ctx.rect(0, yBench, s.width, benchH)
       ctx.clip()
-      ctx.translate(0, 2 * yBench)
-      ctx.scale(1, -1)
-      // 26.66: no blur filter here — a filtered draw is tens of milliseconds on a phone; the low
-      // alpha and the fade below carry the soft look instead
+      // 26.68: the mirror is compressed vertically (0.58) and faint: a reflection in a polished top, not a
+      // second vessel standing under the bench. No blur filter — a filtered draw costs a phone tens of ms.
+      ctx.translate(0, yBench)
+      ctx.scale(1, -0.58)
+      ctx.translate(0, -yBench)
       for (const p of s.placed) {
         if (Math.abs(p.e.y) >= 0.25 || p.flip || p.trough) continue
         const f = frameOf(view, p)
         const data = p.kind.vessel
         if (!data) continue
         ctx.save()
-        ctx.globalAlpha = 0.20
+        ctx.globalAlpha = 0.15
         try {
           drawLiquid(ctx, P, p.shape, f, p.v.volume_mL, { colour: p.v.colour ?? null, line })
           drawGlass(ctx, P, p.shape, data, f, { line })
@@ -451,21 +452,24 @@ export function drawBench(ctx: CanvasRenderingContext2D, P: ChemPalette, view: V
   for (const p of [...s.placed].sort((a, b) => Number(b.id === s.selected) - Number(a.id === s.selected))) {
     if ((p.e.above && p.kind.vessel?.draw.tap) || p.id === pour?.from) continue
     const sel = p.id === s.selected
-    ctx.font = `${sel ? 600 : 500} ${12 * line}px ${P.font}`
+    ctx.font = `${sel ? 600 : 500} ${Math.round(12.5 * line)}px ${P.font}`
     const text = s.name(p.id), x = sx(view, p.x), half = ctx.measureText(text).width / 2 + 4
     if (taken.some(([a, b]) => x + half > a && x - half < b)) continue
     taken.push([x - half, x + half])
     ctx.fillStyle = sel ? P.accent : realisticOn() && !P.dark ? '#cfdcee' : P.ink2
-    ctx.fillText(text, x, yBench + 12)
+    ctx.fillText(text, x, yBench + 13)
   }
   // 26.66: the mirror reflections fade out with distance — a real polished top dims the image as it recedes
+  // 26.68: faster falloff so the mirror reads as a reflection, not a second vessel under the bench
   if (realisticOn() && s.height > yBench + 8) {
+    const bh = s.height - yBench
     const fade = ctx.createLinearGradient(0, yBench, 0, s.height)
-    fade.addColorStop(0, 'rgba(20,26,34,0)')
-    fade.addColorStop(0.5, 'rgba(20,26,34,0.30)')
-    fade.addColorStop(1, 'rgba(13,18,24,0.72)')
+    fade.addColorStop(0, 'rgba(20,26,34,0.10)')
+    fade.addColorStop(0.22, 'rgba(20,26,34,0.44)')
+    fade.addColorStop(0.45, 'rgba(18,24,32,0.74)')
+    fade.addColorStop(1, 'rgba(10,14,19,0.96)')
     ctx.fillStyle = fade
-    ctx.fillRect(0, yBench, s.width, s.height - yBench)
+    ctx.fillRect(0, yBench, s.width, bh)
   }
   ctx.restore()
   return zones

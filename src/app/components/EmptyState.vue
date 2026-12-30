@@ -31,4 +31,12 @@ const props = withDefaults(defineProps<{ title: string; line?: string; icon?: st
 .art :deep(.icon path) { stroke-width: 0.6; }
 .line { margin: 0; max-width: 46ch; color: var(--text-2); }
 .tick-rule { width: 168px; margin-top: var(--space-3); }
+
+/* 26.68 short landscape screens: the drawing and spacing shrink so the title, the actions and the hints all fit */
+@media (max-height: 520px) {
+  .es { padding: 10px 16px; gap: 4px; min-height: 0; justify-content: flex-start; }
+  .art { min-height: 54px; margin-bottom: 2px; }
+  .art::-webkit-scrollbar { display: none; }
+  .art :deep(svg) { height: 64px !important; width: auto; }
+}
 </style>

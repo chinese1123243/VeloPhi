@@ -306,7 +306,10 @@ const title = computed(() => pageTitle(resolvePage(state.page).page))
 @media (max-width: 1360px) { .doc { max-width: 190px; } }
 @media (max-width: 1080px) { .lib .lbl { display: none; } .view-btn { padding: 0 8px; } }
 /* 26.60 (D206): phones — navigation, the document menu and undo; 26.66: tighter row, the name gets the room */
-.ctxbar.phone { gap: 0; padding: 0 2px; }
+.ctxbar.phone { gap: 0; padding: 0 4px; background: var(--pane); border-bottom: 0.5px solid var(--separator); }
+.ctxbar.phone .btn { min-height: 44px; }
+.ctxbar.phone .btn.icon { width: 44px; min-width: 44px; height: 44px; }
+.ctxbar.phone .doc { min-height: 44px; padding: 0 8px; }
 .ctxbar.phone .doc-anchor { flex: 1 1 auto; position: static; min-width: 0; }
 .ctxbar.phone .doc { max-width: 100%; font-size: var(--type-body); padding: 0 6px; gap: 6px; }
 .ctxbar.phone .doc-text { font-weight: var(--weight-strong); }

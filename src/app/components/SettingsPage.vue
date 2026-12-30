@@ -540,6 +540,10 @@ async function resetAll() { if (await ask(tl('将所有设置恢复为默认值�
 .phone select.field { min-width: 0; max-width: 100%; }
 .back { margin: 0 0 6px -6px; gap: 4px; }
 .phone .back { min-height: var(--touch-min); margin: 0 0 4px -8px; gap: 6px; font-size: var(--type-body); }
+.phone .shead { margin-top: 2px; }
+.phone .shead h2 { font-size: var(--type-title); letter-spacing: 0; }
+.phone .nav-foot { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px)); }
+.phone .nav-foot .link { display: inline-flex; align-items: center; min-height: 44px; padding: 0; margin: 0; font-size: var(--type-body); }
 .content { overflow: auto; flex: 1; padding: 18px 28px 28px; }
 .content > * { max-width: 780px; margin-left: auto; margin-right: auto; }
 .shead { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 10px; }

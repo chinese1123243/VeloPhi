@@ -833,8 +833,9 @@ export function drawScene(ctx: CanvasRenderingContext2D, cam: Camera, input: Dra
   const quality = adaptiveQuality.tier
   const dark = typeof document !== 'undefined' && document.documentElement.dataset.theme === 'dark'
   if (realistic) paintBackdrop(ctx, cam, P, dark, quality)
+  // 26.68: a little more contrast so the metric grid reads on a phone in daylight without shouting
   const gridP = realistic
-    ? { ...P, gridMinor: dark ? 'rgba(235,235,245,0.022)' : 'rgba(60,60,67,0.025)', gridMajor: dark ? 'rgba(235,235,245,0.06)' : 'rgba(60,60,67,0.07)' }
+    ? { ...P, gridMinor: dark ? 'rgba(235,235,245,0.036)' : 'rgba(48,66,94,0.05)', gridMajor: dark ? 'rgba(235,235,245,0.085)' : 'rgba(48,66,94,0.105)' }
     : P
   const axisList = drawGrid(ctx, cam, gridP, options.axes, options.grid)
   const poses = view.poses

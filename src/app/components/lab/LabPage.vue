@@ -98,7 +98,7 @@ function open(id: string, close?: () => void) {
 
 const aboutOpen = ref(false)
 const levelsText = computed(() => current.value.levels.map(lv => LEVEL_TEXT[lv]).join(tl('、')))
-function outside(e: PointerEvent) { if (aboutOpen.value && !(e.target as Element).closest('.about-anchor')) aboutOpen.value = false }
+function outside(e: PointerEvent) { if (aboutOpen.value && !(e.target as Element).closest('.about-anchor, .about.phone-sheet')) aboutOpen.value = false }
 function keys(e: KeyboardEvent) { if (e.key === 'Escape' && aboutOpen.value) { aboutOpen.value = false; e.stopPropagation() } }
 watch(catalogueOpen, v => { if (v) aboutOpen.value = false })
 
@@ -213,7 +213,8 @@ function tabKeys(e: KeyboardEvent) {
       <template #bar>
         <div class="about-anchor">
           <button type="button" class="btn icon ghost name" data-ui="lab-about" :class="{ active: aboutOpen }" aria-haspopup="dialog" :aria-expanded="aboutOpen" :title="tl('关于本实验')" :aria-label="tl('关于本实验')" @click="aboutOpen = !aboutOpen; catalogueOpen = false"><Icon name="info" :size="16" /></button>
-          <div v-if="aboutOpen" class="about glass-float enter" role="dialog" :aria-label="tl('关于本实验')">
+          <Teleport to="body" :disabled="!phone">
+          <div v-if="aboutOpen" class="about glass-float enter" :class="{ 'phone-sheet': phone }" role="dialog" :aria-label="tl('关于本实验')">
             <h3>{{ current.title }}</h3>
             <p class="small muted">{{ levelsText }}</p>
             <p class="sum">{{ current.summary }}</p>
@@ -225,6 +226,7 @@ function tabKeys(e: KeyboardEvent) {
             </template>
             <p v-if="tabbed" class="small muted">{{ tl('原理在“读数”页的末尾') }}</p>
           </div>
+          </Teleport>
         </div>
         <TeachMenu align="left" />
       </template>
@@ -291,6 +293,14 @@ function tabKeys(e: KeyboardEvent) {
 /* Phones: the side column rises from the bottom, as the drawer of the shared skeleton does */
 .lab-wrap.phone { padding-left: 0; padding-right: 0; padding-bottom: 0; padding-top: calc(var(--touch-min) + var(--space-6)); }
 .lab-wrap.phone .lab-tabs { top: auto; left: var(--space-2); right: var(--space-2); width: auto; bottom: calc(56% - var(--touch-min) - var(--space-2)); z-index: 31; }
+/* 26.68: the "about" popover is teleported to the body on phones and shown as a bottom sheet */
+@media (max-width: 760px) {
+  .about.phone-sheet { position: fixed; left: 0; right: 0; top: auto; bottom: 0; width: auto; max-height: 68vh; z-index: 60; border-radius: 22px 22px 0 0; box-shadow: 0 -12px 34px rgba(0, 0, 0, 0.22); padding: 24px 14px calc(16px + env(safe-area-inset-bottom, 0px)); background: var(--pane); }
+  .about.phone-sheet::before { content: ''; position: absolute; left: 50%; top: 8px; width: 38px; height: 4px; margin-left: -19px; border-radius: 3px; background: var(--fill-strong); }
+  .about.phone-sheet h3 { font-size: var(--type-title); }
+  .about.phone-sheet .mchip { min-height: 40px; }
+}
 </style>
 
-<style src="./lab.css"></style>
+<style src="./lab.css">
+</style>

@@ -6,14 +6,20 @@
 .lab-bar { display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-bottom: 1px solid var(--separator); flex-wrap: wrap; min-height: 40px; }
 /* Phones: one scrollable row instead of three stacked ones — every control stays, the canvas gets its height back */
 @media (max-width: 760px) {
-  .lab-bar { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; padding: 4px 8px; min-height: 44px; -webkit-overflow-scrolling: touch; }
+  /* 26.68: a single 52 px strip of 44 px controls with a fade cue that more sits to the right */
+  .lab-bar { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; padding: 4px 10px; min-height: 52px; gap: 4px; -webkit-overflow-scrolling: touch; }
   .lab-bar::-webkit-scrollbar { display: none; }
   .lab-bar > * { flex: 0 0 auto; }
   .lab-bar .grow { display: none; }
-  .lab-bar label.ctl { white-space: nowrap; }
-  .lab-bar input[type='range'] { width: 96px; }
-  .lab-side { padding: 10px 12px; }
+  .lab-bar button:not(.btn), .lab-bar .btn { min-height: 40px; min-width: 40px; }
+  .lab-bar button { font-size: var(--type-small); }
+  .lab-bar label.ctl { white-space: nowrap; min-height: 40px; }
+  .lab-bar input[type='range'] { width: 108px; height: 32px; }
+  .lab-bar .sep { height: 22px; }
+  .lab-side { padding: 12px 12px calc(16px + env(safe-area-inset-bottom, 0px)); }
   .lab-kv { font-size: var(--type-body); }
+  .lab-wrap.tabbed.phone .lab-tabs { min-height: 46px; }
+  .lab-wrap.tabbed.phone .lab-tabs .tabs button { min-height: 38px; padding: 0 12px; }
 }
 .lab-bar .grow { flex: 1; }
 .lab-bar label.ctl { display: inline-flex; align-items: center; gap: 6px; font-size: var(--type-small); color: var(--text-2); }

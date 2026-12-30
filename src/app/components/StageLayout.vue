@@ -83,7 +83,7 @@ function pickedMore(e: MouseEvent) { if ((e.target as Element).closest('[role="m
 
 function outside(e: PointerEvent) {
   const t = e.target as Element
-  if (props.catalogueOpen && !t.closest('.cat-anchor')) closeCatalogue()
+  if (props.catalogueOpen && !t.closest('.cat-anchor, .popover.phone-sheet')) closeCatalogue()
   if (more.value && !t.closest('.more-anchor')) more.value = false
 }
 function keys(e: KeyboardEvent) {
@@ -121,7 +121,9 @@ onBeforeUnmount(() => window.removeEventListener('pointerdown', outside))
         <div class="lead">
           <div v-if="props.catalogue" class="cat-anchor">
             <button type="button" class="btn ghost" data-ui="stage-catalogue" :class="{ active: props.catalogueOpen }" aria-haspopup="dialog" :aria-expanded="props.catalogueOpen" @click="toggleCatalogue"><Icon :name="props.catalogue.icon ?? 'template'" /><span class="lbl">{{ props.catalogue.label }}</span><Icon name="chevron" :size="11" /></button>
-            <div v-if="props.catalogueOpen" class="popover glass-float enter" role="dialog" :aria-label="props.catalogue.label"><slot name="catalogue" :close="closeCatalogue" /></div>
+            <Teleport to="body" :disabled="!phone">
+              <div v-if="props.catalogueOpen" class="popover glass-float enter" :class="{ 'phone-sheet': phone }" role="dialog" :aria-label="props.catalogue.label"><slot name="catalogue" :close="closeCatalogue" /></div>
+            </Teleport>
           </div>
           <slot name="bar" />
         </div>
@@ -169,12 +171,20 @@ onBeforeUnmount(() => window.removeEventListener('pointerdown', outside))
 .dbody { flex: 1; min-height: 0; overflow: auto; padding: var(--space-1) var(--space-3) var(--space-3); }
 @media (max-width: 1080px) { .lead .lbl, .ai .lbl { display: none; } }
 
-/* Phones: the stage is the page; the inspector rises from the bottom. 26.66: the floating bar is 48 px high and
-   the popovers hang right under it, wider and with a bottom-sheet feel on small screens */
+/* Phones: the stage is the page; the inspector rises from the bottom. 26.68: a 56 px bar of 44 px targets,
+   sheets that rise from the bottom with a grip, and the inspector at 58% of the stage */
 .stage-layout.phone { padding: 0; gap: 0; }
 .phone .stage { border-radius: 0; box-shadow: none; }
-.phone .drawer { position: absolute; left: 0; right: 0; bottom: 0; z-index: 30; width: auto; max-width: none; flex: none; height: 56%; border-radius: 20px 20px 0 0; box-shadow: var(--elev-3); }
+.phone .drawer { position: absolute; left: 0; right: 0; bottom: 0; z-index: 30; width: auto; max-width: none; flex: none; height: 58%; border-radius: 22px 22px 0 0; box-shadow: 0 -12px 34px rgba(0, 0, 0, 0.2), 0 0 0 0.5px var(--separator); }
+.phone .drawer::before { content: ''; position: absolute; left: 50%; top: 7px; width: 38px; height: 4px; margin-left: -19px; border-radius: 3px; background: var(--fill-strong); pointer-events: none; }
 @starting-style { .phone .drawer { opacity: 0; transform: translateY(24px); } }
-.phone .sbar { left: 6px; right: 6px; top: 6px; min-height: 52px; padding: 3px 4px; gap: 0; border-radius: var(--radius-float); }
-.phone .popover { position: fixed; left: 0; right: 0; bottom: 0; top: auto; width: auto; max-height: 68vh; border-radius: var(--radius-float) var(--radius-float) 0 0; box-shadow: var(--elev-3); padding: 14px 14px calc(14px + env(safe-area-inset-bottom, 0px)); }
+.phone .sbar { left: 8px; right: 8px; top: 8px; min-height: 56px; padding: 5px 6px; gap: 2px; border-radius: 20px; border: 0.5px solid var(--glass-edge, var(--separator)); box-shadow: 0 6px 22px rgba(0, 0, 0, 0.1), 0 1px 2px rgba(0, 0, 0, 0.05); }
+.phone .sbar :deep(.btn) { min-width: 44px; min-height: 44px; padding: 0 8px; }
+.phone .sbar :deep(.btn.icon) { width: 44px; padding: 0; }
+.phone .sbar :deep(.btn .icon + .icon) { display: none; }
+.phone .sbar .lead, .phone .sbar .tail { gap: 0; }
+.phone .sbar .gap { flex: 1 1 0; min-width: 2px; }
+.phone .dhead { padding: 14px 12px 6px; }
+.popover.phone-sheet { position: fixed; left: 0; right: 0; bottom: 0; top: auto; width: auto; max-height: 70vh; z-index: 60; border-radius: 22px 22px 0 0; box-shadow: 0 -12px 34px rgba(0, 0, 0, 0.22); padding: 24px 12px calc(16px + env(safe-area-inset-bottom, 0px)); background: var(--pane); }
+.popover.phone-sheet::before { content: ''; position: absolute; left: 50%; top: 8px; width: 38px; height: 4px; margin-left: -19px; border-radius: 3px; background: var(--fill-strong); }
 </style>

@@ -81,13 +81,19 @@ const on = (s: LibrarySection) => state.librarySection === s
 .plain { overflow: auto; border-radius: var(--radius-panel); }
 .plain.pane { display: block; }
 .hb { padding: 16px 22px 28px; max-width: 980px; margin: 0 auto; }
-/* Phones and narrow windows: the sections become a strip of chips above the content */
-@media (max-width: 900px) {
-  .library { flex-direction: column; gap: 6px; padding: 0 6px 6px; }
-  .lnav { flex: 0 0 auto; flex-direction: row; align-self: stretch; overflow-x: auto; padding: 6px; scrollbar-width: none; }
+/* Phones and narrow windows: the sections become a strip of chips above the content; 26.68: real 42 px chips with
+   a fade at the edge, a separated content card and a phone-sized reading column */
+@media (max-width: 900px), (max-height: 520px) and (pointer: coarse) {
+  .library { flex-direction: column; gap: 8px; padding: 2px 10px 10px; }
+  .lnav { flex: 0 0 auto; flex-direction: row; align-self: stretch; overflow-x: auto; padding: 4px 2px; gap: 6px; scrollbar-width: none; background: transparent; box-shadow: none; border-radius: 0; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 26px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 26px), transparent); }
   .lnav::-webkit-scrollbar { display: none; }
-  .litem { flex: 0 0 auto; height: 36px; }
+  .litem { flex: 0 0 auto; height: 42px; padding: 0 12px; gap: 7px; border-radius: var(--radius-pill); background: var(--pane); box-shadow: var(--elev-1); font-size: var(--type-small); color: var(--text); }
+  .litem:hover { background: var(--pane); }
+  .litem.on { background: var(--accent); color: var(--on-accent); box-shadow: 0 2px 8px color-mix(in srgb, var(--accent) 30%, transparent); }
+  .litem .grow { flex: 0 0 auto; }
   .litem .num { display: none; }
-  .hb { padding: 10px 12px 20px; }
+  .lbody { border-radius: var(--radius-panel); }
+  .plain { border-radius: var(--radius-panel); background: var(--pane); box-shadow: var(--elev-1); }
+  .hb { padding: 12px 14px 22px; }
 }
 </style>

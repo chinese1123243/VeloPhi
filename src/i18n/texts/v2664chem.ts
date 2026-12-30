@@ -38,7 +38,6 @@ export const TEXTS_2664_CHEM: Record<string, readonly [string, string]> = {
   "化学数据未载入": ["Chemistry data not loaded", "Chemiedaten nicht geladen"],
   "空实验台": ["Empty bench", "Leerer Labortisch"],
   "取容器，加药品": ["Take a vessel, add reagents", "Gefäß holen, Reagenzien zugeben"],
-  "放置烧杯": ["Place a beaker", "Becherglas holen"],
   "先放一个容器": ["Place a vessel first", "Zuerst ein Gefäß aufstellen"],
   "药品架": ["Reagent shelf", "Reagenzienregal"],
   "化学实验台": ["Chemistry bench", "Chemie-Labortisch"],

@@ -276,11 +276,14 @@ kbd { font-family: var(--font-ui); font-variant-numeric: tabular-nums; font-size
 .btn.icon { min-width: var(--hit-min); min-height: var(--hit-min); }
 .hit { position: relative; }
 .hit::after { content: ''; position: absolute; left: 50%; top: 50%; width: max(100%, var(--hit-min)); height: max(100%, var(--hit-min)); transform: translate(-50%, -50%); }
-@media (pointer: coarse) {
+@media (pointer: coarse), (max-width: 760px) {
+  /* 26.68: .btn.icon's own min-height (24px) used to win by specificity — every icon button is a 44 px target now */
   .btn, .field, .nav-item, .tabs button, .segmented button { min-height: var(--touch-min); }
-  .btn.icon { min-width: var(--touch-min); }
+  .btn.icon { min-width: var(--touch-min); min-height: var(--touch-min); }
   .hit::after { width: max(100%, var(--touch-min)); height: max(100%, var(--touch-min)); }
   input[type="checkbox"], input[type="radio"] { min-width: var(--hit-min); min-height: var(--hit-min); }
+  .chip { min-height: 38px; }
+  button { -webkit-tap-highlight-color: transparent; }
 }
 /* Disabled controls say why in their title; a disabled button does not shrink on press */
 .btn:disabled:active { transform: none; }

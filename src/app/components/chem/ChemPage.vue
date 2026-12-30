@@ -170,6 +170,8 @@ watch(() => [ency.bench.n, bench.ready.value], () => {
   pickReagent(id)
 }, { immediate: true })
 function firstVessel() { const id = bench.place('beaker'); if (id) shelfOpen.value = true }
+/** Quick start from the empty bench: put one common vessel straight down and open the shelf for it. */
+function quickPlace(kind: string) { const id = bench.place(kind); if (id) { bench.select(id); shelfOpen.value = true } }
 
 const ghost = computed(() => {
   const c = benchUi.carry
@@ -279,7 +281,7 @@ const menuPlace = (a: { left: string; top: string } | null) => ({ left: a ? `min
         <!-- on a phone the shelf rises from the bottom of the window, above everything (out of the bar's box) -->
         <Teleport to="body" :disabled="!phone"><div v-if="apparatusOpen" class="apop glass-float enter app-sheet" :class="{ sheet: phone }" role="dialog" :aria-label="tl('仪器')"><ApparatusShelf v-model:group="apparatusGroup" @pick="pickApparatus" @drag="apparatusOpen = false" /></div></Teleport>
       </div>
-      <div v-if="!phone" class="pair" role="group" :aria-label="tl('撤销与重做')">
+      <div class="pair" role="group" :aria-label="tl('撤销与重做')">
         <button type="button" class="btn icon ghost" :disabled="!bench.canUndo.value" :title="tl('撤销')" :aria-label="tl('撤销')" data-ui="chem-undo" @click="bench.undo()"><Icon name="undo" /></button>
         <button type="button" class="btn icon ghost" :disabled="!bench.canRedo.value" :title="tl('重做')" :aria-label="tl('重做')" data-ui="chem-redo" @click="bench.redo()"><Icon name="redo" /></button>
       </div>
@@ -299,11 +301,6 @@ const menuPlace = (a: { left: string; top: string } | null) => ({ left: a ? `min
       </div>
     </template>
     <template #more>
-      <template v-if="phone">
-        <button type="button" role="menuitem" :disabled="!bench.canUndo.value" @click="bench.undo()"><Icon name="undo" />{{ tl('撤销') }}</button>
-        <button type="button" role="menuitem" :disabled="!bench.canRedo.value" @click="bench.redo()"><Icon name="redo" />{{ tl('重做') }}</button>
-        <div class="sep" />
-      </template>
       <button type="button" role="menuitem" data-ui="chem-new" @click="newBench"><Icon name="file" />{{ tl('新建实验台') }}</button>
       <button type="button" role="menuitem" data-ui="chem-open" @click="openFile"><Icon name="open" />{{ tl('打开…') }}</button>
       <button type="button" role="menuitem" data-ui="chem-save" @click="save"><Icon name="save" />{{ tl('保存…') }}</button>
@@ -332,8 +329,12 @@ const menuPlace = (a: { left: string; top: string } | null) => ({ left: a ? `min
     <div v-else-if="bench.ready.value && bench.empty.value && !benchUi.carry" class="cover" data-ui="chem-empty">
       <EmptyState tone="chem" :title="tl('空实验台')" :line="tl('取容器，加药品')">
         <template #art><BenchArt /></template>
-        <button type="button" class="btn primary" data-ui="chem-first" @click="firstVessel">{{ tl('放置烧杯') }}</button>
-        <button type="button" class="btn" data-ui="chem-guide-empty" @click="guideUi.gallery = true">{{ tl('引导实验') }}</button>
+        <div class="empty-acts">
+          <button type="button" class="btn primary" data-ui="chem-first" @click="firstVessel"><Icon name="beaker" :size="18" /><span>{{ tl('烧杯') }}</span></button>
+          <button type="button" class="btn" data-ui="chem-quick-flask" @click="quickPlace('erlenmeyer')"><Icon name="flask" :size="18" /><span>{{ tl('锥形瓶') }}</span></button>
+          <button type="button" class="btn" data-ui="chem-quick-tube" @click="quickPlace('testTube')"><Icon name="testTube" :size="18" /><span>{{ tl('试管') }}</span></button>
+        </div>
+        <button type="button" class="btn ghost small" data-ui="chem-guide-empty" @click="guideUi.gallery = true"><Icon name="graduation" :size="14" />{{ tl('引导实验') }}</button>
       </EmptyState>
     </div>
     <div v-if="hint" class="hint glass-float" role="status" data-ui="chem-hint">
@@ -395,7 +396,32 @@ const menuPlace = (a: { left: string; top: string } | null) => ({ left: a ? `min
 @media (max-width: 1080px) { .app-anchor .lbl { display: none; } .clock { display: none; } }
 
 /* Phones: the shelves rise from the bottom as sheets */
-.chem-page.phone :deep(.sbar .btn) { padding: 0 6px; }
+.chem-page.phone :deep(.sbar .btn) { padding: 0; }
+.chem-page.phone :deep(.sbar .lead) { flex: 1 1 auto; min-width: 0; justify-content: flex-start; }
+.chem-page.phone :deep(.sbar .pair) { display: flex; gap: 0; margin-left: 2px; }
+.chem-page.phone :deep(.sbar .split) { border-radius: 12px; }
+.chem-page.phone :deep(.sbar .split.active) { background: var(--accent-soft); }
+.chem-page.phone :deep(.sbar .play) { color: var(--accent); }
+.empty-acts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; width: min(100%, 336px); }
+.empty-acts .btn { min-height: 48px; padding: 0 6px; justify-content: center; gap: 6px; font-size: var(--type-small); }
+.chem-page.phone .gstrip { bottom: 12px; }
+/* the cover used to start under the top bar only and collided with the floating stage bar; 26.68 it scrolls
+   inside the stage area, its drawing scales down and, on a short landscape screen, everything fits without overlap */
+.chem-page.phone .cover { padding-top: 72px; padding-bottom: 6px; overflow-y: auto; place-items: start center; }
+.chem-page.phone .cover :deep(.empty-state) { height: auto; min-height: 100%; padding: 10px 14px; }
+.chem-page.phone .cover :deep(canvas.art) { width: 168px !important; height: 114px !important; }
+@media (max-height: 520px) and (pointer: coarse) {
+  .chem-page.phone .cover { padding-top: 66px; }
+  .chem-page.phone .hint { top: 66px; }
+  .chem-page.phone .cover :deep(canvas.art) { width: 116px !important; height: 79px !important; }
+  .chem-page.phone .cover :deep(.empty-title) { font-size: var(--type-title); }
+  .chem-page.phone .cover :deep(.tick-rule) { display: none; }
+  .chem-page.phone .cover :deep(.empty-acts .btn) { min-height: 42px; }
+  .chem-page.phone .cover :deep(.empty-state) { gap: 4px; padding: 4px 14px; }
+}
 .chem-page.phone :deep(.sbar .cat-anchor .btn .icon:last-child), .chem-page.phone .app-anchor > .btn .icon:last-child { display: none; }
-.chem-page.phone :deep(.popover), .apop.sheet { position: fixed; left: 0; right: 0; top: auto; bottom: 0; width: auto; max-height: 62vh; border-radius: var(--radius-float) var(--radius-float) 0 0; z-index: 40; }
+.chem-page.phone :deep(.popover), .apop.sheet { position: fixed; left: 0; right: 0; top: auto; bottom: 0; width: auto; max-height: 70vh; border-radius: 22px 22px 0 0; z-index: 60; box-shadow: 0 -12px 34px rgba(0, 0, 0, 0.22); padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px)) !important; }
+.apop.sheet { padding-top: 22px; }
+.apop.sheet::before { content: ''; position: absolute; left: 50%; top: 8px; width: 38px; height: 4px; margin-left: -19px; border-radius: 3px; background: var(--fill-strong); }
+.chem-page.phone .hint { top: 74px; left: 12px; right: 12px; max-width: none; transform: none; }
 </style>

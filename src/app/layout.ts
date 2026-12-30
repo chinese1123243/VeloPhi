@@ -37,7 +37,7 @@ export type SideTab = 'inspect' | 'analysis' | 'problem' | 'ai'
 export type SheetId = 'tools' | 'inspect' | 'analysis' | 'ai' | 'timeline'
 
 /** Heights of the phone sheets as fractions of the room between the top bar and the tab bar (D206). */
-export const SHEET_STOPS: Record<1 | 2 | 3, number> = { 1: 0.34, 2: 0.60, 3: 1 }
+export const SHEET_STOPS: Record<1 | 2 | 3, number> = { 1: 0.4, 2: 0.68, 3: 0.96 }
 
 interface ModeLayout { sideOpen: boolean; sideTab: SideTab; drawerOpen: boolean; tools: boolean }
 

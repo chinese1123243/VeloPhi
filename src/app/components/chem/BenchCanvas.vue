@@ -105,7 +105,7 @@ const fixtures = computed<Fixture[]>(() => { void bench.revision.value; return b
 const BENCH_AT = 0.84
 /** 26.66: a phone held upright puts the bench line at ~two thirds and enlarges the glassware — the upper room is
     no longer empty wall and the reflections below have space to fall. Landscape and desktop keep the 0.84 line. */
-const benchAt = () => (size.w < 600 && size.h > size.w ? 0.64 : BENCH_AT)
+const benchAt = () => (size.w < 600 && size.h > size.w ? 0.70 : BENCH_AT)
 const view = computed<View>(() => ({ ox: size.w / 2 - cam.x * cam.ppc, oy: Math.round(size.h * benchAt()) + cam.y * cam.ppc, ppc: cam.ppc }))
 
 /** Show everything on the bench, as large as it fits (a single beaker is not blown up beyond a calm size). */
@@ -117,8 +117,8 @@ function fit() {
   // panned instead. 26.66: upright phones may go up to 22 px/cm, so a 10 cm beaker is ~220 px tall.
   const narrow = size.w < 600
   cam.ppc = narrow
-    ? Math.max(9, Math.min(22, (room / Math.max(16, e.y1)) * 0.6))
-    : Math.max(5, Math.min(24, (size.w - 40) / Math.max(24, e.x1 - e.x0), room / Math.max(16, e.y1)))
+    ? Math.max(10, Math.min(28, (room / Math.max(16, e.y1)) * 0.62))
+    : Math.max(5, Math.min(30, (size.w - 56) / Math.max(24, e.x1 - e.x0), room / Math.max(16, e.y1)))
   const wide = (e.x1 - e.x0) * cam.ppc > size.w - 40
   // what does not fit: the left end shows (the first thing put down), the rest is reached by panning
   cam.x = wide ? e.x0 + (size.w / 2 - 20) / cam.ppc : (e.x0 + e.x1) / 2
@@ -902,6 +902,6 @@ canvas { position: absolute; left: 0; top: 0; display: block; }
 /* the soft grounds lie on the pane colour, the pair the contrast register knows */
 .mark.unmodelled { background: linear-gradient(var(--danger-soft), var(--danger-soft)), var(--pane); color: var(--danger); }
 .mark.approx { background: linear-gradient(var(--warning-soft), var(--warning-soft)), var(--pane); color: var(--warning); }
-.handle { position: absolute; background: var(--pane); box-shadow: var(--elev-2); }
+.handle { position: absolute; min-width: 44px; min-height: 44px; background: var(--pane); box-shadow: var(--elev-2); }
 @media (pointer: coarse) { .mark { height: 28px; } }
 </style>

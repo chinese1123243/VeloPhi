@@ -185,7 +185,9 @@ export function useCamera(vp: ViewportCore, painter: Painter): CameraControl {
     const hist = many ? histogramOf(state.scene) : null
     // 26.60 r2: on a phone the part under an open sheet does not count; the scene goes in the middle of the rest
     const cover = sheetCover.value
-    const fit = (reserve: number) => Math.max(10, Math.min(2000, Math.min((cam.value.width * 0.8) / w, ((cam.value.height - cover) * (hist ? 0.9 : 0.72) - reserve) / h)))
+    // 26.68: phones and narrow canvases give the scene more of the screen (the old margins left a small diagram in a sea of empty wall)
+    const narrowFit = cam.value.width < 760
+    const fit = (reserve: number) => Math.max(10, Math.min(2000, Math.min((cam.value.width * (narrowFit ? 0.88 : 0.86)) / w, ((cam.value.height - cover) * (hist ? 0.94 : narrowFit ? 0.80 : 0.78) - reserve) / h)))
     let ppm = fit(0), reserve = 0
     if (hist) for (let k = 0; k < 2; k++) { reserve = Math.max(40, Math.min(140, 3 * hist.binWidth * ppm)) + 44; ppm = fit(reserve) }
     const target = { ...cam.value, cx: (minX + maxX) / 2, cy: (minY + maxY) / 2 - (reserve + cover) / 2 / ppm, ppm }

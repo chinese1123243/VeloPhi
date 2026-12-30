@@ -72,11 +72,37 @@ export function paintBenchBackdrop(ctx: CanvasRenderingContext2D, P: ChemPalette
   if (!canGradient(ctx)) return
   // Wall: a studio cyclorama, lit from the upper left and falling into shade toward the bench
   const wall = ctx.createLinearGradient(0, 0, w * 0.85, Math.max(1, yBench))
-  wall.addColorStop(0, P.dark ? '#232a38' : '#f8fafd')
-  wall.addColorStop(0.45, P.dark ? '#1b212d' : '#edf2f9')
-  wall.addColorStop(1, P.dark ? '#12161e' : '#dbe3ef')
+  wall.addColorStop(0, P.dark ? '#262e3d' : '#f3f6fb')
+  wall.addColorStop(0.45, P.dark ? '#1b212d' : '#e9eff7')
+  wall.addColorStop(1, P.dark ? '#11151d' : '#d5deec')
   ctx.fillStyle = wall
   ctx.fillRect(0, 0, w, Math.max(0, yBench))
+  // 26.68: a laboratory wall behind the bench — faint panel joints and a band of tiles just above the worktop
+  if (q > 0 && yBench > 80) {
+    const panel = Math.max(110, Math.min(190, w / 7))
+    ctx.save()
+    ctx.strokeStyle = P.dark ? 'rgba(210,225,255,0.035)' : 'rgba(50,72,104,0.045)'
+    ctx.lineWidth = 1
+    ctx.beginPath()
+    for (let x = panel * 0.5; x < w; x += panel) { ctx.moveTo(x, 0); ctx.lineTo(x, yBench - 34) }
+    ctx.stroke()
+    const bandTop = Math.max(24, yBench - Math.min(120, yBench * 0.22))
+    const band = ctx.createLinearGradient(0, bandTop, 0, yBench)
+    band.addColorStop(0, P.dark ? 'rgba(255,255,255,0)' : 'rgba(255,255,255,0.16)')
+    band.addColorStop(0.15, P.dark ? 'rgba(190,210,245,0.05)' : 'rgba(255,255,255,0.3)')
+    band.addColorStop(1, P.dark ? 'rgba(190,210,245,0.02)' : 'rgba(120,146,182,0.07)')
+    ctx.fillStyle = band
+    ctx.fillRect(0, bandTop, w, yBench - bandTop)
+    // tile joints in the band: light grid, only at full detail
+    if (q >= 1) {
+      ctx.strokeStyle = P.dark ? 'rgba(210,225,255,0.035)' : 'rgba(50,72,104,0.05)'
+      ctx.beginPath()
+      for (let x = 0; x < w; x += 74) { ctx.moveTo(x + 0.5, bandTop); ctx.lineTo(x + 0.5, yBench) }
+      for (let y = bandTop + 46; y < yBench; y += 46) { ctx.moveTo(0, y + 0.5); ctx.lineTo(w, y + 0.5) }
+      ctx.stroke()
+    }
+    ctx.restore()
+  }
   if (q > 0) {
     const glow = ctx.createRadialGradient(w * 0.3, h * 0.04, 12, w * 0.3, h * 0.04, Math.max(w, h) * 0.82)
     glow.addColorStop(0, P.dark ? 'rgba(170,200,255,0.12)' : 'rgba(255,255,255,0.92)')

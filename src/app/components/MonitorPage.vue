@@ -224,4 +224,22 @@ const status = computed(() => {
 .fvals .mono { text-align: right; }
 .none { padding: 4px 2px; }
 .event-box { background: var(--group); border-radius: var(--radius-group); padding: 2px 6px 4px; max-height: 260px; overflow: auto; }
+
+/* 26.68 phones: one scrolling column. The fixed 392 px dash column used to overflow a 390 px screen and the
+   page had no bottom navigation; now the live view, transport and readings stack and scroll as one. */
+@media (max-width: 760px) {
+  .monitor { display: flex; flex-direction: column; height: 100%; overflow-y: auto; overflow-x: hidden; gap: 8px; padding: 6px 8px 16px; }
+  .stage { flex: 0 0 auto; gap: 8px; }
+  .stage-view { flex: none; height: 38vh; min-height: 210px; border-radius: var(--radius-panel); overflow: hidden; background: var(--pane); box-shadow: var(--elev-1); }
+  .transport { flex: 0 0 auto; height: auto; display: flex; flex-direction: column; gap: 4px; border-radius: var(--radius-panel); overflow: hidden; box-shadow: var(--elev-1); }
+  .transport > .timeline { padding: 6px 8px 2px; }
+  .chart-box { height: 252px; flex: 0 0 auto; }
+  .dash { flex: 0 0 auto; border-radius: var(--radius-panel); box-shadow: var(--elev-1); overflow: visible; }
+  .dash-head { padding: 12px 12px 0; }
+  .clock { padding: 6px 12px 4px; }
+  .dash .body { overflow: visible; padding: 0 12px 18px; }
+  .tiles { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+  .add { height: 34px; width: 122px; font-size: var(--type-small); }
+  .event-box { max-height: none; }
+}
 </style>

@@ -77,6 +77,7 @@ onBeforeUnmount(() => window.removeEventListener('paste', onPaste))
           <span class="jhead"><Icon :name="p.icon" :size="24" /></span>
           <span class="jname">{{ p.label }}</span>
           <span class="jline">{{ p.line }}</span>
+          <span class="jchev" aria-hidden="true"><Icon name="chevron" :size="14" /></span>
         </button>
       </nav>
       <!-- 26.64 (D248): the offer of the walkthrough (first run) or of the list of changes (after an update). It is a
@@ -128,6 +129,7 @@ h1 :deep(.wordmark) { font-size: var(--type-hero) !important; }
 .jump:hover .jhead :deep(.icon), .jump:focus-visible .jhead :deep(.icon) { color: var(--text); }
 .jname { font-size: var(--type-panel); font-weight: var(--weight-title); line-height: var(--line-tight); letter-spacing: var(--track-display); overflow-wrap: break-word; }
 .jline { font-size: var(--type-small); line-height: 1.4; color: var(--text-2); overflow-wrap: break-word; }
+.jchev { display: none; }
 
 .offer { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin-top: calc(-1 * var(--space-2)); }
 .otext { color: var(--text-2); font-size: var(--type-body); flex: 1 1 auto; min-width: 0; }
@@ -148,18 +150,38 @@ h1 :deep(.wordmark) { font-size: var(--type-hero) !important; }
   .jname { font-size: var(--type-subtitle); }
   .title { gap: var(--space-3); }
 }
-/* Phones (26.66): the band is a fixed strip, not half the screen, so the five panels and the entries fit at once */
+/* Phones (26.68): the band is a fixed strip, then a card of five real rows — a tinted icon tile in the panel's
+   colour, the name and its line, and a chevron; the entries sit at the foot of the screen */
 @media (max-width: 760px) {
-  .home { grid-template-rows: 156px auto; }
-  .body { padding: 10px 14px 22px; gap: 12px; }
+  .home { grid-template-rows: 142px minmax(0, 1fr); }
+  .body { height: 100%; min-height: 0; padding: 6px 14px 18px; gap: 12px; }
   .title { gap: 12px; }
-  .lead { font-size: 15px; margin-top: 4px; }
+  .lead { font-size: 14px; margin-top: 2px; }
   .rule { display: none; }
-  .jumps { margin-top: 0; }
-  .jump { min-height: 52px; padding: 6px 4px; gap: 0 10px; }
-  .jline { display: -webkit-box; -webkit-line-clamp: 1; line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; font-size: var(--type-small); }
-  .offer { margin-top: 0; }
-  .entries { margin: 0; gap: 2px 4px; }
-  .entry { min-height: var(--touch-min); padding: 0 8px; }
+  .jumps { display: flex; flex-direction: column; gap: 0; margin: 0; padding: 2px 10px; background: var(--pane); border-radius: 20px; box-shadow: var(--elev-1), inset 0 0 0 0.5px var(--separator); overflow: hidden; }
+  .jump { display: grid; grid-template-columns: 44px minmax(0, 1fr) 18px; grid-template-rows: auto auto; align-items: center; column-gap: 12px; row-gap: 0; min-height: 64px; padding: 9px 2px; border-radius: 0; }
+  .jump + .jump { box-shadow: inset 0 0.5px 0 var(--separator); }
+  .jump:hover { background: none; }
+  .jump:active { background: var(--fill); }
+  .jhead { grid-row: 1 / span 2; width: 40px; height: 40px; margin: 0; justify-content: center; border-radius: 12px; background: color-mix(in srgb, var(--panel, var(--accent)) 13%, transparent); color: var(--panel, var(--accent)); }
+  .jhead kbd { display: none; }
+  .jname { grid-column: 2; grid-row: 1; align-self: end; font-size: 16px; font-weight: 600; letter-spacing: 0; line-height: 1.25; }
+  .jline { grid-column: 2; grid-row: 2; align-self: start; display: -webkit-box; -webkit-line-clamp: 1; line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; font-size: 12px; color: var(--text-2); line-height: 1.35; }
+  .jchev { display: grid; place-items: center; grid-column: 3; grid-row: 1 / span 2; color: var(--text-3); }
+  .jchev :deep(.icon) { transform: rotate(-90deg); }
+  .offer { margin: 0; padding: 10px 12px; background: var(--pane); border-radius: 16px; box-shadow: var(--elev-1), inset 0 0 0 0.5px var(--separator); }
+  .entries { margin: auto 0 0 -6px; gap: 0 4px; }
+  .entry { min-height: var(--touch-min); padding: 0 10px; }
+}
+
+/* 26.68 landscape phones: drop the decorative band and use two columns, so the five panels fit without scrolling */
+@media (max-height: 520px) and (pointer: coarse) {
+  .home { grid-template-rows: minmax(0, 1fr); }
+  .band { display: none; }
+  .body { padding: 6px 16px 8px; gap: 8px; }
+  .jumps { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; padding: 2px 10px; background: var(--pane); border-radius: 16px; box-shadow: var(--elev-1), inset 0 0 0 0.5px var(--separator); }
+  .jump { min-height: 54px; padding: 8px 4px; }
+  .jump + .jump { box-shadow: none; }
+  .entries { margin: 0; }
 }
 </style>

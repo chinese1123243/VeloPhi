@@ -32,4 +32,9 @@ export const TEXTS_2665: Record<string, readonly [string, string]> = {
   '为物体、玻璃器皿与液体加入立体光照、材质高光与阴影，更接近真实实验画面；关闭则回到简洁线稿视图。': ['Adds dimensional lighting, material highlights and shadows to bodies, glassware and liquids for a lifelike lab view; turn off for the clean line-art view.', 'Fügt Körpern, Glasgeräten und Flüssigkeiten räumliche Beleuchtung, Materialglanz und Schatten für eine realistische Laboransicht hinzu; ausschalten für die klare Strichzeichnung.'],
   '倒入 {0}': ['Pour into {0}', 'In {0} gießen'],
   '松手放置': ['Release to place', 'Loslassen zum Abstellen'],
+  '返回模板列表': ['Back to templates', 'Zurück zu den Vorlagen'],
+  '主要面板': ['Main panels', 'Hauptbereiche'],
+  '烧杯': ['Beaker', 'Becher'],
+  '锥形瓶': ['Flask', 'Kolben'],
+  '试管': ['Tube', 'Röhrchen'],
 }

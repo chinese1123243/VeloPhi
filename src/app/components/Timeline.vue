@@ -317,7 +317,20 @@ async function removeBranch() {
 .compact .ev-lbl { display: none; }
 .compact .ev-btn { min-width: 28px; padding: 0 6px; }
 @container (max-width: 640px) { .compact .speed { width: 58px; } .compact .hide-xs { display: none; } .compact .status { max-width: 30%; } }
-@container (max-width: 420px) { .compact .ev-btn, .compact .speed { display: none; } .compact .time { font-size: var(--type-small); margin: 0 2px; } .compact .status { max-width: 46%; font-size: var(--type-tiny); padding: 1px 7px; } .compact .track.inline { min-width: 56px; } }
+/* 26.68 phones: the timeline becomes two readable rows — a full-width scrubber, then time and state.
+   The play control lives in the tab bar; nothing is truncated at the right edge any more. */
+@container (max-width: 460px) {
+  .compact .controls { flex-wrap: wrap; row-gap: 0; gap: 2px 6px; }
+  .compact .ev-btn, .compact .speed, .compact .hide-xs, .compact .sep, .compact .frames { display: none; }
+  .compact .track.inline { order: 1; flex: 1 1 100%; height: 28px; margin: 0 2px; }
+  .compact .track.inline .rail, .compact .track.inline .computed, .compact .track.inline .played { top: 12px; height: 5px; }
+  .compact .track.inline input { height: 28px; }
+  .compact .track.inline input::-webkit-slider-thumb { width: 18px; height: 18px; margin-top: 5px; box-shadow: 0 1px 4px rgba(0,0,0,0.32), 0 0 0 3px var(--pane); }
+  .compact .time { order: 2; margin: 0 4px 0 2px; font-size: var(--type-body); font-weight: var(--weight-strong); color: var(--text); }
+  .compact .status { order: 3; margin-left: auto; max-width: calc(100% - 108px); font-size: var(--type-tiny); padding: 1px 8px; line-height: 18px; }
+  .compact .controls > .btn:not(.play):not(.stop-btn) { order: 4; }
+  .compact .controls > .stop-btn { order: 5; }
+}
 @media (max-width: 600px) {
   .timeline:not(.compact) .controls { flex-wrap: wrap; row-gap: 4px; }
   .timeline:not(.compact) .controls .sep, .timeline:not(.compact) .controls .frames, .timeline:not(.compact) .controls .branch-btn, .timeline:not(.compact) .controls .branch-sel, .timeline:not(.compact) .controls .ftl-btn { display: none; }

@@ -29,6 +29,7 @@ import ToolStrip from './components/ToolStrip.vue'
 import TimeDock from './components/TimeDock.vue'
 import Sidebar from './components/Sidebar.vue'
 import PhoneNav from './components/PhoneNav.vue'
+import PhoneTabs from './components/PhoneTabs.vue'
 import BottomSheet from './components/BottomSheet.vue'
 import ToolPalette from './components/ToolPalette.vue'
 import ObjectList from './components/ObjectList.vue'
@@ -323,6 +324,8 @@ watch(phone, p => { if (!p) shell.sheet = null })
       </div>
       <StatusBar v-if="!phone && (state.page === 'studio' || state.page === 'monitor')" />
       <PhoneNav v-if="phone && state.page === 'studio'" />
+      <!-- 26.68: every other page has the five panels one tap away -->
+      <PhoneTabs v-if="phone && state.page !== 'studio'" />
     </div>
     <!-- Phone: the pages as a drawer -->
     <template v-if="phone && shell.navOpen">
@@ -388,14 +391,14 @@ watch(phone, p => { if (!p) shell.sheet = null })
 .phone-studio .view { flex: 1; min-height: 0; position: relative; overflow: hidden; --float-bottom: 0px; --float-left: 0px; }
 .phone-studio .view :deep(.viewport) { border-radius: 0; box-shadow: none; }
 .ptime { flex: 0 0 auto; background: var(--pane); border-top: 0.5px solid var(--separator); }
-.ptime :deep(.timeline.compact) { padding: 1px 6px 2px; }
-.ptime :deep(.timeline.compact .track.inline) { height: 22px; margin: 0 2px; }
+.ptime :deep(.timeline.compact) { padding: 3px 8px 3px; }
+.ptime :deep(.timeline.compact .track.inline) { height: 28px; margin: 0 2px; }
 /* 26.63: a phone held sideways — the sheet is a panel at the right, full height, and the canvas keeps the rest */
 .phone-studio.side .view :deep(.sheet) { left: auto; right: 0; top: 0; bottom: 0; width: min(48%, 400px); height: 100% !important; border-radius: var(--radius-float) 0 0 var(--radius-float); animation: side-in var(--dur-enter) var(--ease-out); }
 .phone-studio.side .view :deep(.sheet .handle) { display: none; }
 @keyframes side-in { from { transform: translateX(30%); opacity: 0.4; } to { transform: none; opacity: 1; } }
 .nav-scrim { position: fixed; inset: 0; z-index: 9050; background: var(--scrim); animation: fade-in var(--dur-exit) ease; }
-.sheet-pad { padding: 2px 12px 14px; }
+.sheet-pad { padding: 2px 12px calc(16px + env(safe-area-inset-bottom, 0px)); }
 .snaps { display: flex; gap: 16px; padding: 6px 2px 2px; }
 .snap { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; }
 .ptitle { margin: 10px 2px 4px; font-weight: 600; }

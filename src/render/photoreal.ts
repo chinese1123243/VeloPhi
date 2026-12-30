@@ -93,32 +93,75 @@ function screenVerts(cam: Camera, pose: Pose, verts: ReadonlyArray<{ x: number; 
  */
 export function paintBackdrop(ctx: CanvasRenderingContext2D, cam: Camera, P: Palette, dark: boolean, quality: Quality) {
   if (!hasGradients(ctx)) return
+  void P
   const w = cam.width, h = cam.height
-  const base = parseRGB(P.bg) ?? (dark ? [20, 21, 24] : [251, 251, 253])
-  const bg = ctx.createLinearGradient(0, 0, w * 0.25, h)
-  bg.addColorStop(0, shade(P.bg, dark ? 0.11 : 0.045))
-  bg.addColorStop(0.55, `rgb(${base[0]},${base[1]},${base[2]})`)
-  bg.addColorStop(1, shade(P.bg, dark ? -0.22 : -0.075))
+  // 26.68: a deeper studio wall (cool at the top, bright in the key-light zone, falling into shade at the bench)
+  const bg = ctx.createLinearGradient(0, 0, w * 0.22, h * 0.9)
+  if (dark) {
+    bg.addColorStop(0, '#23262d')
+    bg.addColorStop(0.55, '#191b20')
+    bg.addColorStop(1, '#0f1115')
+  } else {
+    bg.addColorStop(0, '#e7edf5')
+    bg.addColorStop(0.42, '#f6f8fb')
+    bg.addColorStop(0.72, '#eef2f7')
+    bg.addColorStop(1, '#dfe6ef')
+  }
   ctx.fillStyle = bg
   ctx.fillRect(0, 0, w, h)
 
-  // Key light wash
+  // Window light from the upper right: a soft diagonal band across the wall
   if (quality > 0) {
-    const wash = ctx.createRadialGradient(w * 0.28, h * 0.12, 10, w * 0.28, h * 0.12, Math.max(w, h) * 0.85)
-    wash.addColorStop(0, dark ? 'rgba(190,210,255,0.10)' : 'rgba(255,255,255,0.75)')
-    wash.addColorStop(0.45, dark ? 'rgba(140,170,230,0.03)' : 'rgba(255,255,255,0.18)')
+    ctx.save()
+    const beam = ctx.createLinearGradient(w, 0, w * 0.35, h * 0.6)
+    beam.addColorStop(0, dark ? 'rgba(170,195,240,0.10)' : 'rgba(255,255,255,0.55)')
+    beam.addColorStop(0.5, dark ? 'rgba(150,175,220,0.03)' : 'rgba(255,255,255,0.12)')
+    beam.addColorStop(1, 'rgba(255,255,255,0)')
+    ctx.fillStyle = beam
+    ctx.beginPath()
+    ctx.moveTo(w * 0.62, 0); ctx.lineTo(w, 0); ctx.lineTo(w, h * 0.55); ctx.lineTo(w * 0.34, h * 0.62); ctx.closePath()
+    ctx.fill()
+    ctx.restore()
+    const wash = ctx.createRadialGradient(w * 0.3, h * 0.14, 10, w * 0.3, h * 0.14, Math.max(w, h) * 0.8)
+    wash.addColorStop(0, dark ? 'rgba(190,212,255,0.10)' : 'rgba(255,255,255,0.72)')
+    wash.addColorStop(0.45, dark ? 'rgba(140,170,230,0.03)' : 'rgba(255,255,255,0.16)')
     wash.addColorStop(1, 'rgba(255,255,255,0)')
     ctx.fillStyle = wash
     ctx.fillRect(0, 0, w, h)
   }
-  // Horizon / bench lip: a soft drop rather than a line
-  const floor = h * 0.86
+  // Studio floor / bench plane: a lit desk surface with a horizon lip and an ambient-occlusion band
+  const floor = h * 0.80
   const fg = ctx.createLinearGradient(0, floor, 0, h)
-  fg.addColorStop(0, 'rgba(0,0,0,0)')
-  fg.addColorStop(0.35, dark ? 'rgba(0,0,0,0.20)' : 'rgba(28,38,58,0.05)')
-  fg.addColorStop(1, dark ? 'rgba(0,0,0,0.40)' : 'rgba(28,38,58,0.12)')
+  if (dark) {
+    fg.addColorStop(0, 'rgba(58,68,86,0.55)')
+    fg.addColorStop(0.25, 'rgba(28,33,43,0.5)')
+    fg.addColorStop(1, 'rgba(8,10,14,0.7)')
+  } else {
+    fg.addColorStop(0, 'rgba(210,220,234,0.72)')
+    fg.addColorStop(0.25, 'rgba(223,231,242,0.55)')
+    fg.addColorStop(1, 'rgba(196,208,224,0.7)')
+  }
   ctx.fillStyle = fg
   ctx.fillRect(0, floor, w, h - floor)
+  // horizon: AO above, a thin lit lip below
+  const ao = ctx.createLinearGradient(0, floor - Math.min(40, floor * 0.2), 0, floor)
+  ao.addColorStop(0, 'rgba(0,0,0,0)')
+  ao.addColorStop(1, dark ? 'rgba(0,0,0,0.4)' : 'rgba(36,52,78,0.16)')
+  ctx.fillStyle = ao
+  ctx.fillRect(0, floor - Math.min(40, floor * 0.2), w, Math.min(40, floor * 0.2))
+  const lip = ctx.createLinearGradient(0, floor, 0, floor + 10)
+  lip.addColorStop(0, dark ? 'rgba(210,228,255,0.16)' : 'rgba(255,255,255,0.85)')
+  lip.addColorStop(1, 'rgba(255,255,255,0)')
+  ctx.fillStyle = lip
+  ctx.fillRect(0, floor, w, Math.min(10, h - floor))
+  // Faint table grain on the floor at full detail
+  if (quality >= 2 && h - floor > 30) {
+    ctx.save()
+    ctx.strokeStyle = dark ? 'rgba(255,255,255,0.025)' : 'rgba(50,70,100,0.035)'
+    ctx.lineWidth = 1
+    for (let y = floor + 22; y < h; y += 14) { ctx.beginPath(); ctx.moveTo(0, y + 0.5); ctx.lineTo(w, y + 0.5); ctx.stroke() }
+    ctx.restore()
+  }
   // Fine paper grain: the big gradients no longer read as flat vector fills
   if (quality >= 2) {
     try {
@@ -165,8 +208,9 @@ export function paintStaticBody(ctx: CanvasRenderingContext2D, cam: Camera, b: B
       ctx.beginPath()
       ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.lineTo(x1, y1 + depth); ctx.lineTo(x0, y0 + depth); ctx.closePath()
       const side = ctx.createLinearGradient(0, Math.min(y0, y1), 0, Math.max(y0, y1) + depth)
-      side.addColorStop(0, shade(base, -0.16))
-      side.addColorStop(1, shade(base, -0.38))
+      side.addColorStop(0, shade(base, -0.2))
+      side.addColorStop(0.55, shade(base, -0.34))
+      side.addColorStop(1, shade(base, -0.52))
       ctx.fillStyle = side
       ctx.fill()
     }
@@ -177,9 +221,10 @@ export function paintStaticBody(ctx: CanvasRenderingContext2D, cam: Camera, b: B
     v.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))
     ctx.closePath()
     const top = ctx.createLinearGradient(minX, minY, maxX, maxY)
-    top.addColorStop(0, shade(base, 0.44))
-    top.addColorStop(0.42, shade(base, 0.10))
-    top.addColorStop(1, shade(base, -0.20))
+    top.addColorStop(0, shade(base, 0.52))
+    top.addColorStop(0.4, shade(base, 0.12))
+    top.addColorStop(0.78, shade(base, -0.10))
+    top.addColorStop(1, shade(base, -0.26))
     ctx.fillStyle = top
     ctx.fill()
     // A soft key-light pool on the lit half of the face
@@ -213,8 +258,8 @@ export function paintStaticBody(ctx: CanvasRenderingContext2D, cam: Camera, b: B
       }
       ctx.restore()
     }
-    ctx.strokeStyle = shade(P.staticStroke, 0.1, 0.72)
-    ctx.lineWidth = lw(1)
+    ctx.strokeStyle = shade(P.staticStroke, 0.02, 0.82)
+    ctx.lineWidth = lw(1.25)
     ctx.stroke()
     // Bevel glint only on the light-facing edges of the actual silhouette
     ctx.save()
